@@ -37,8 +37,14 @@ updated: 2026-08-07
 - [x] TelegraphRenderer 3색: elapsed>=windup 시간 유도 전환(노랑→주황 / 빨강 알파상승 FillAlpha→0.95), 만료 windup+delay+1s
 - [x] EffectTable: `fadeout` 컬럼+파싱+`Fade()`/`PlayEffectFaded()`(스텝 교체 페이드), 잡몹 4종 행 추가 / SoundTable 3건 RUID+enabled=TRUE
 - [x] EnemyChaser: 접촉 시(=hitAt) 종족 이펙트+atk sfx 배선 (0.5s 게이트)
-- [ ] **런타임 검증** + 회귀 체크리스트 (§8.2) — ⛔ Maker MCP 미연결(Maker 미실행)로 보류. LSP diagnose는 전 파일 errors=0
-- [ ] 이펙트 크기 눈 튜닝 (CSV scalex/scaley 초기값은 추정 — §5.2 예고 박스 일치 확인)
+- [x] **런타임 검증 PASS** (2026-08-07, 라이브 로그 증거 — 아래 "검증 결과"):
+  - 패링창 결정적 테스트: 노랑(dt=-0.2 / **dt=-0.1 구선행창 구간**)=불성립, 주황(dt=+0.12, 구 trail 0.05 초과)=**성립**, 늦음(dt=+0.30)=불성립, rec.impactDelay=0.2
+  - 근접 실전: `E1 windup start → impact fx at hitAt (delay=0.2s) → PLAYER HIT` 체인 정상
+  - 원거리: aim LOCKED → 발사(hitAt) → 레인 linger maxLinger=0.2 → 만료 후 telegraphId=0 정리
+  - 보스: P-E1(parryable, delay=0.2) / P-E3(광역, delay=0.25) 각각 windup→FirePattern(hitAt fx)→판정 분리 동작
+  - 회귀: 사망·리셋 후 클라 게이지 잔류 0 / **보스를 impact 중 처치 → 레코드 1건 취소 + 사후 피격 없음**(dead/pending 전부 false) / 이펙트 트래킹 리셋 정리(`cleared 1 tracked combat fx`) / 런타임 Error 0
+  - 데이터: EffectTable 24/24, SoundTable 51/55(+3), delayP=0.2/delayU=0.25/주황색 로드 확인
+- [ ] 이펙트 크기·3색 판별 **눈 튜닝** (CSV scalex/scaley 초기값은 추정 — §5.2 예고 박스 일치 + 3테마 배경 3색 판별 + 라이오너 0.5s 페이드 시각 확인은 사람 눈으로)
 
 ## Notes / decisions
 - 쿨타임 보정 없음 — 템포 조정은 `ImpactDelay` 단일 노브로만 (MR-T 실측 9패턴 쿨타임 보존, 재검증 범위 최소화)
