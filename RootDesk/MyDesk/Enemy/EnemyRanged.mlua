@@ -31,8 +31,12 @@ script EnemyRanged extends Component
 	@Sync property number AimDirY = 0
 	property boolean aimLocked = false
 
-	-- 공격 예고 게이지 id(TelegraphService). aim 방향 잠금 시 발급, 발사/취소/사망/그레이스/기절에서 Hide. 0=없음.
+	-- 공격 예고 게이지 id(TelegraphService). aim 방향 잠금 시 발급, linger 만료/취소/사망/그레이스/기절에서 Hide. 0=없음.
 	@HideFromInspector property integer telegraphId = 0
+
+	-- 발사 후 레인 유지(주황) 잔여 시간(MR-AP). 발사(hitAt)는 그대로 두고 레인만 ImpactDelay 동안 주황으로 남겨
+	-- 위험 레인을 고지(투사체 비행 자체가 회피 창). 만료 시 ClearTelegraph. 0=비활성.
+	@HideFromInspector property number telegraphLinger = 0.0
 
 	property integer shotIndex = 0
 
@@ -183,14 +187,25 @@ script EnemyRanged extends Component
 			self:ChaseToward(playerCenter.x, myCenter.x, timeScale, delta)
 		end
 
+		-- 발사 후 레인 linger 카운트다운(MR-AP): 만료 시 예고 제거. (취소 경로는 ClearTelegraph가 즉시 처리)
+		if self.telegraphLinger > 0 then
+			self.telegraphLinger -= scaledDelta
+			if self.telegraphLinger <= 0 then self:ClearTelegraph() end
+		end
+
 		-- 조준/발사 사이클
 		self.cycleTimer -= scaledDelta
 		if self.cycleTimer <= 0 then
 			if self.cyclePhase == "aim" then
-				self:ClearTelegraph()
+				-- 발사는 hitAt 그대로(§7.1 — 비행 시간=회피 창). 레인은 ImpactDelay 동안 주황으로 유지 후 제거.
 				self:Fire(playerCenter, myCenter)
-				-- 종족 공격음(sfx_atk_<species>) — 발사 순간. hp에 종족 태그가 있으면 Multicast로 전 클라 재생.
+				-- 종족 공격음(sfx_atk_<species>) — 발사(hitAt) 순간. hp에 종족 태그가 있으면 Multicast로 전 클라 재생.
 				if hp ~= nil then hp:PlaySpeciesSfx("atk") end
+				if self.telegraphId > 0 then
+					local dly = _GameConstants.ImpactDelayUnparryable
+					if self.ProjectileParryable then dly = _GameConstants.ImpactDelayParryable end
+					self.telegraphLinger = dly
+				end
 				self.cyclePhase = "cooldown"
 				self.cycleTimer = self.FireCooldown
 			else
@@ -266,11 +281,12 @@ script EnemyRanged extends Component
 
 	@ExecSpace("ServerOnly")
 	method void ClearTelegraph()
-		-- 공격 예고 게이지 제거(있을 때만 1회). 발사/취소/사망/그레이스/기절 공통. 파괴 가드.
+		-- 공격 예고 게이지 제거(있을 때만 1회). linger 만료/취소/사망/그레이스/기절 공통. 파괴 가드.
 		if self.telegraphId > 0 then
 			if isvalid(self.Entity) then _TelegraphService:Hide(self.Entity.CurrentMap, self.telegraphId) end
 			self.telegraphId = 0
 		end
+		self.telegraphLinger = 0.0
 	end
 
 	@ExecSpace("ServerOnly")

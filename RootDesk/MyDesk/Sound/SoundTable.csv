@@ -18,11 +18,11 @@ sfx_atk_pixie,sfx,e6c093cf4e5c409d909c70f4ee039c21,TRUE,wired:EnemyRanged,적 �
 sfx_death_pixie,sfx,a4fecde3c01c4d34a124547f55a6ca4d,TRUE,wired:EnemyHealth,적 사망음 - 픽시
 sfx_atk_lioner,sfx,9d967654f2fe46cf9e8733c423b0dddb,TRUE,wired:EnemyMelee,적 공격음 - 라이오너
 sfx_death_lioner,sfx,f91099bc6df042698c6d7baff6b39340,TRUE,wired:EnemyHealth,적 사망음 - 라이오너
-sfx_atk_pepe,sfx,,FALSE,off,적 공격음 - 페페(접촉형=무음)
+sfx_atk_pepe,sfx,5dac1868ac5842a283dc1329c1350a33,TRUE,wired:EnemyChaser,적 공격음 - 페페(접촉 시·아기 발록 유용)
 sfx_death_pepe,sfx,a61715af6a6e417c85e3549335fdbe11,TRUE,wired:EnemyHealth,적 사망음 - 페페
 sfx_atk_whitefang,sfx,93179490d90042c58dc1c0d0b1c3160f,TRUE,wired:EnemyMelee,적 공격음 - 화이트팽
 sfx_death_whitefang,sfx,c4e796b1fa0b449da05bb54b66ef11e2,TRUE,wired:EnemyHealth,적 사망음 - 화이트팽
-sfx_atk_jrbulldog,sfx,,FALSE,off,적 공격음 - 주니어 불독(접촉형=무음)
+sfx_atk_jrbulldog,sfx,f0947fd8d60440c29f798a56deaa211e,TRUE,wired:EnemyChaser,적 공격음 - 주니어 불독(접촉 시·라이칸스로프 유용)
 sfx_death_jrbulldog,sfx,2ca5b7209d9a4a3582c5643335bc5b2a,TRUE,wired:EnemyHealth,적 사망음 - 주니어 불독
 sfx_atk_boogie,sfx,294ab0dcf7be43ff9fbe1ad92e211bb3,TRUE,wired:EnemyRanged,적 공격음 - 부기
 sfx_death_boogie,sfx,a5131b7bc5334f4cbf95f3506d5f6422,TRUE,wired:EnemyHealth,적 사망음 - 부기
@@ -32,7 +32,7 @@ sfx_boss_elija_atk3,sfx,f0b9aa38b71241db8d6ec117d0add0cf,TRUE,wired:BossControll
 sfx_boss_elija_death,sfx,f937b9ae65054e81895d9555e92b1616,TRUE,wired:EnemyHealth,엘리쟈 사망음
 sfx_boss_snowman_atk1,sfx,9b888225a1f44f6887c8d75b2b81d12c,TRUE,wired:BossController,스노우맨 공격음1(눈주먹 강타)
 sfx_boss_snowman_atk2,sfx,f8ac2900b7c74f28aa94d7cc48369d78,TRUE,wired:BossController,스노우맨 공격음2(고드름 발사)
-sfx_boss_snowman_atk3,sfx,,FALSE,off,스노우맨 공격음3(블리자드=미존재)
+sfx_boss_snowman_atk3,sfx,2ebd8f2169e443bc96267a864f6c2169,TRUE,wired:BossController,스노우맨 공격음3(블리자드·마스터 마르가나 유용)
 sfx_boss_snowman_death,sfx,5c352ae1664042118c6d527280d67cc3,TRUE,wired:EnemyHealth,스노우맨 사망음
 sfx_boss_zakum_atk1,sfx,5bbba8eec093474cb91c0a70b81667f9,TRUE,wired:BossController,자쿰 공격음1(팔 후려치기)
 sfx_boss_zakum_atk2,sfx,40ffc2ab97de4a2b8de32fe72486ff06,TRUE,wired:BossController,자쿰 공격음2(박수 레이저)

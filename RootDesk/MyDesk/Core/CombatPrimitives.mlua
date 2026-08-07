@@ -39,6 +39,9 @@ script CombatPrimitives extends Logic
 		if self.activeAttacks == nil then self.activeAttacks = {} end
 		self.nextAttackId += 1
 		local now = _WallClock:ServerCombatNow()
+		-- 판정 유예(MR-AP): hitAt(게이지 가득=이펙트 출력) 후 impactDelay 뒤에 실제 판정. 패링 창 = [hitAt, hitAt+impactDelay].
+		local impactDelay = _GameConstants.ImpactDelayUnparryable
+		if parryable then impactDelay = _GameConstants.ImpactDelayParryable end
 		local rec = {
 			id = self.nextAttackId,
 			shape = "box",
@@ -49,7 +52,8 @@ script CombatPrimitives extends Logic
 			damage = damage,
 			parryable = parryable,
 			hitAt = now + hitDelay,
-			expireAt = now + hitDelay + 0.25,
+			impactDelay = impactDelay,
+			expireAt = now + hitDelay + impactDelay + 0.25,
 			canceled = false,
 			-- 보스 패턴이 BossController에서 주입(평타/일반적은 nil). TryParry가 그로기 충전 대상 판별에 사용.
 			bossEntityId = nil,
@@ -58,7 +62,7 @@ script CombatPrimitives extends Logic
 		}
 		table.insert(self.activeAttacks, rec)
 		-- 기즈모 통지: windup/life는 전투 상대초, serverSentAt은 전송 지연 보정에만 쓰는 서버 원시시각.
-		self:BroadcastEnemyAttack(sourceEntity, rec.id, boxCenter, hw, hh, hitDelay, hitDelay + 0.25, parryable, _UtilLogic.ServerElapsedSeconds, _SlowMotion:Scale())
+		self:BroadcastEnemyAttack(sourceEntity, rec.id, boxCenter, hw, hh, hitDelay, hitDelay + impactDelay + 0.25, parryable, _UtilLogic.ServerElapsedSeconds, _SlowMotion:Scale())
 		return rec
 	end
 
@@ -108,15 +112,14 @@ script CombatPrimitives extends Logic
 	@ExecSpace("ServerOnly")
 	method integer TryParry(Entity mapEntity, Vector2 boxCenter, number hw, number hh, number reflectDamage, number inputAge)
 		-- 평타 판정 박스와 겹치는 parryable 공격 처리: 근접 공격 무효화 / 투사체 반사(ATK×200%). 반환: 패링 수.
+		-- 패링 창(MR-AP) = 주황 구간 전용 [hitAt, hitAt+impactDelay]. 선행창 없음 — 노랑 구간(hitAt 전) 입력은 불성립(반응 전용).
 		local count = 0
 		-- 입력 RPC 전송시간을 전투시계 단위로 되감아 클라 입력 순간 기준으로 패링 창을 판정한다.
 		local now = _WallClock:ServerCombatNow() - inputAge * _SlowMotion:Scale()
-		local parryLead = _GameConstants.ParryWindowLead
-		local parryTrail = _GameConstants.ParryWindowTrail
 		if self.activeAttacks ~= nil then
 			for _, rec in ipairs(self.activeAttacks) do
 				if rec.canceled == false and rec.parryable and self:BoxBoxOverlap(boxCenter, hw, hh, rec.center, rec.hw, rec.hh) then
-					if now >= rec.hitAt - parryLead and now <= rec.hitAt + parryTrail then
+					if now >= rec.hitAt and now <= rec.hitAt + (rec.impactDelay or _GameConstants.ImpactDelayParryable) then
 						rec.canceled = true
 						count += 1
 						self:BroadcastCancel(mapEntity, rec.id)
@@ -161,14 +164,13 @@ script CombatPrimitives extends Logic
 	@ExecSpace("ServerOnly")
 	method integer TryParryOBB(Entity mapEntity, number cx, number cy, number hw, number hh, number angRad, number reflectDamage, number inputAge)
 		-- TryParry의 회전 박스(OBB) 버전 — 커서 방향 평타. 판정만 OBB로 바꾸고 윈도우/그로기/반사 로직은 TryParry와 동일.
+		-- 패링 창(MR-AP) = 주황 구간 전용 [hitAt, hitAt+impactDelay]. 선행창 없음.
 		local count = 0
 		local now = _WallClock:ServerCombatNow() - inputAge * _SlowMotion:Scale()
-		local parryLead = _GameConstants.ParryWindowLead
-		local parryTrail = _GameConstants.ParryWindowTrail
 		if self.activeAttacks ~= nil then
 			for _, rec in ipairs(self.activeAttacks) do
 				if rec.canceled == false and rec.parryable and self:OBBAABBOverlap(cx, cy, hw, hh, angRad, rec.center.x, rec.center.y, rec.hw, rec.hh) then
-					if now >= rec.hitAt - parryLead and now <= rec.hitAt + parryTrail then
+					if now >= rec.hitAt and now <= rec.hitAt + (rec.impactDelay or _GameConstants.ImpactDelayParryable) then
 						rec.canceled = true
 						count += 1
 						self:BroadcastCancel(mapEntity, rec.id)
