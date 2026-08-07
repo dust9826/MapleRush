@@ -109,7 +109,18 @@ script TelegraphRenderer extends Logic
 		local baseCol = _GameConstants.TelegraphColorRed
 		if t.parryable then
 			baseCol = _GameConstants.TelegraphColorYellow
-			if committed then baseCol = _GameConstants.TelegraphColorOrange end
+			if committed then
+				-- 노랑→주황 부드러운 보간: hitAt부터 BlendTime에 걸쳐 lerp (하드 스냅 방지). 시작점=hitAt이라 타이밍 신호 유지.
+				local y = _GameConstants.TelegraphColorYellow
+				local o = _GameConstants.TelegraphColorOrange
+				local blend = _GameConstants.TelegraphColorBlendTime
+				local k = 1.0
+				if blend > 0 then
+					k = (elapsed - t.windup) / blend
+					if k > 1 then k = 1 end
+				end
+				baseCol = Color(y.r + (o.r - y.r) * k, y.g + (o.g - y.g) * k, y.b + (o.b - y.b) * k, 1.0)
+			end
 		elseif committed then
 			-- 빨강 알파 상승: 주황 구간 진행도 k(0→1)로 FillAlpha→0.95 보간. 프레임도 함께 밝아짐.
 			local dly = t.impactDelay or 0.25

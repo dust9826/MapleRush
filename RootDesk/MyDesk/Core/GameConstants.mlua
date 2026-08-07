@@ -293,6 +293,10 @@ script GameConstants extends Logic
 	-- 주황 = 확정(이펙트 출력됨) + 패링 유효 구간 표시. 게이지 가득(hitAt)~판정까지 유지 (MR-AP 3색 규칙).
 	property Color TelegraphColorOrange = Color(1.0, 0.5, 0.05, 1.0)
 
+	-- 노랑→주황 전환 블렌드 시간(초). hitAt에 시작해 이 시간에 걸쳐 색을 보간(하드 스냅 방지·부드러운 전환).
+	-- 전환 '시작'은 정확히 hitAt이라 패링 타이밍 신호는 유지. 0=즉시 스냅.
+	property number TelegraphColorBlendTime = 0.1
+
 	property Color TelegraphColorRed = Color(1.0, 0.2, 0.15, 1.0)
 
 	property number TelegraphPxBaseWorld = 0.16
