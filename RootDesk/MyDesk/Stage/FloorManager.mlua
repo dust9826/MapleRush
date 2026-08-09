@@ -46,6 +46,9 @@ script FloorManager extends Logic
 
 	property any gameClearUI = nil
 
+	-- 클라: 계속 진행 확인 팝업 컨트롤러 (ContinuePromptController가 등록 — endless_doc §2.4)
+	property any continueUI = nil
+
 	@ExecSpace("ServerOnly")
 	method void OnBeginPlay()
 		self.eventCompletedHandler = _EventManager:ConnectEvent(
@@ -84,23 +87,33 @@ script FloorManager extends Logic
 	@ExecSpace("ServerOnly")
 	method void ShowThemeSelect()
 		-- 미플레이 테마만 표시 (오르비스 / 엘나스 / 폐광 3종 중 미사용분 — 거울던전식).
+		-- ★ 3종 전부 소진 시 리필(비움) → 리필 층은 항상 3택, 연속 동일 테마 허용 (endless_doc §2.2).
+		--   판정은 층 번호가 아니라 usedThemes 크기 — 치트 워프·재시작 등 예외 경로에서도 일관 동작.
+		if self.usedThemes ~= nil
+			and self.usedThemes["orbis"] == true
+			and self.usedThemes["elnath"] == true
+			and self.usedThemes["deepmine"] == true then
+			self.usedThemes = {}
+			log("[FloorManager] usedThemes 소진 -> 리필 (floor " .. tostring(_GameStateManager.CurrentFloor) .. ", 3택)")
+		end
 		local orbisUsed = self.usedThemes ~= nil and self.usedThemes["orbis"] == true
 		local elnathUsed = self.usedThemes ~= nil and self.usedThemes["elnath"] == true
 		local deepmineUsed = self.usedThemes ~= nil and self.usedThemes["deepmine"] == true
 		local pc = self:FirstPlayerComponent()
 		if pc ~= nil then
-			self:ClientShowThemeSelect(not orbisUsed, not elnathUsed, not deepmineUsed, pc.UserId)
+			-- 층 번호는 RPC 인자로 전달 — 클라가 @Sync CurrentFloor를 읽으면 RPC가 동기화를 앞질러 스테일 층이 표시됨(엔드리스 continue 직후 실측).
+			self:ClientShowThemeSelect(_GameStateManager.CurrentFloor, not orbisUsed, not elnathUsed, not deepmineUsed, pc.UserId)
 		end
 	end
 
 	@ExecSpace("Client")
-	method void ClientShowThemeSelect(boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
+	method void ClientShowThemeSelect(integer floor, boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
 		-- 클라: 3테마 선택 팝업. UI 미등록 시 첫 가용 테마 자동 선택.
 		_InputRouter:SetContext("Node")
 		-- 선택/전환 커버 로딩화면 표시(스테이지 준비되면 ClientStageReset이 숨김).
 		_SelectBackdrop:ShowLoading(true)
 		if self.themeUI ~= nil then
-			self.themeUI:Open(orbisAvailable, elnathAvailable, deepmineAvailable)
+			self.themeUI:Open(floor, orbisAvailable, elnathAvailable, deepmineAvailable)
 		else
 			log_warning("[FloorManager] themeUI not registered — auto first available")
 			if orbisAvailable then
@@ -413,9 +426,16 @@ script FloorManager extends Logic
 		end
 		_RecordStorage:StampStage(_GameStateManager.CurrentFloor, stampProgress, _RunTimer:ServerElapsed())
 		if stageType == "boss" then
-			if _GameStateManager.CurrentFloor >= _GameConstants.MaxFloors then
-				self:GameClear()
+			if _GameStateManager.CurrentFloor >= _GameConstants.FloorsPerCycle and _GameStateManager.EndlessActive == false then
+				-- 사이클(3층) 완주 → 계속 진행 팝업 (1회만 — 엔드리스 진입 후엔 이 분기로 다시 안 옴, endless_doc §2.4).
+				self:ShowContinuePrompt()
 			else
+				-- 엔드리스 층 클리어 → 메타 점수 즉시 차액 지급 (endless_doc §2.6 — 강제 종료 손실을 층 1개로 제한).
+				if _GameStateManager.EndlessActive then
+					local delta = _GameStateManager:TakeUnawardedScore()
+					_MetaProgression:AwardScore(delta)
+					log("[FloorManager] endless floor " .. tostring(_GameStateManager.CurrentFloor) .. " cleared -> meta +" .. tostring(delta))
+				end
 				_GameStateManager.CurrentFloor += 1
 				self.NormalsClearedThisFloor = 0
 				self.ShopDoneThisFloor = false
@@ -455,21 +475,84 @@ script FloorManager extends Logic
 	end
 
 	@ExecSpace("ServerOnly")
+	method void ShowContinuePrompt()
+		-- 사이클(3층) 보스 클리어: 런은 아직 살아 있음 — 타이머·콤보 유지, 기록 미제출 (endless_doc §2.4).
+		-- 완주분 메타 점수는 이 시점에 차액 지급(§2.4 — 이후 엔드리스 층은 층별 지급, 이중 지급 없음).
+		self.PhaseName = "continue"
+		local delta = _GameStateManager:TakeUnawardedScore()
+		_MetaProgression:AwardScore(delta)
+		log("[FloorManager] cycle complete -> continue prompt (floor=" .. tostring(_GameStateManager.CurrentFloor) .. " meta+" .. tostring(delta) .. ")")
+		local pc = self:FirstPlayerComponent()
+		if pc ~= nil then
+			self:ClientShowContinuePrompt(delta, pc.UserId)
+		end
+	end
+
+	@ExecSpace("Client")
+	method void ClientShowContinuePrompt(integer score)
+		-- 클라: 완주 UI(점수 표시)를 띄우고 그 위에 "계속 다음을 이어가시겠습니까?" 확인 팝업을 겹친다 (endless_doc §2.4).
+		-- 팝업 UIGroup(displayOrder 20)의 Dim(raycast)이 아래 완주 UI 버튼 입력을 차단한다.
+		_InputRouter:SetContext("GameOver")
+		_UtilLogic:SetClientTimeScale(1.0)
+		if self.gameClearUI ~= nil then
+			self.gameClearUI:Open(score)
+		end
+		if self.continueUI ~= nil then
+			self.continueUI:Open()
+		else
+			log_warning("[FloorManager] continueUI not registered — 기존 완주 흐름으로 폴백")
+			self:RequestStopAtClear()
+		end
+	end
+
+	@ExecSpace("Server")
+	method void RequestContinueEndless()
+		-- [계속하기]: 엔드리스 진입 — 런·타이머·콤보 그대로, 다음 층 테마 선택(리필은 ShowThemeSelect가 판정).
+		local pc = self:FirstPlayerComponent()
+		if pc == nil or senderUserId ~= pc.UserId then return end
+		if self.PhaseName ~= "continue" then
+			log_warning("[FloorManager] continue rejected phase=" .. tostring(self.PhaseName))
+			return
+		end
+		_GameStateManager.EndlessActive = true
+		_GameStateManager.CurrentFloor += 1
+		self.NormalsClearedThisFloor = 0
+		self.ShopDoneThisFloor = false
+		self.PhaseName = "theme"
+		log("[FloorManager] ENDLESS continue -> floor " .. tostring(_GameStateManager.CurrentFloor))
+		self:ShowThemeSelect()
+	end
+
+	@ExecSpace("Server")
+	method void RequestStopAtClear()
+		-- [그만두기]: 런 종료 3경로 중 ③ (endless_doc §2.3.3) → 기록 제출 + 기존 완주 UI 흐름.
+		local pc = self:FirstPlayerComponent()
+		if pc == nil or senderUserId ~= pc.UserId then return end
+		if self.PhaseName ~= "continue" then
+			log_warning("[FloorManager] stop rejected phase=" .. tostring(self.PhaseName))
+			return
+		end
+		self:GameClear()
+	end
+
+	@ExecSpace("ServerOnly")
 	method void GameClear()
-		-- 전층 클리어: 게임 클리어 화면 + 영구 강화 점수 (Phase 7).
+		-- 런 종료(완주 후 그만두기): 기록 제출 + 잔여 메타 점수 정산 + 게임 클리어 화면.
 		self.PhaseName = "clear"
 		_GameStateManager.RunActive = false
-		-- 런 타이머 종료 + 베스트 기록(최종 클리어 → bossCleared=true = 전 층 클리어).
+		-- 런 타이머 종료 + 기록 제출(bossCleared=true — 도달 층 축이라 fullClear 개념은 폐기, endless_doc §2.3).
 		local runTime = _RunTimer:StopRun()
 		-- 런 종료 → 콤보 전량 초기화 (combo_doc §6).
 		_ComboManager:ResetAll()
 		_RecordStorage:SubmitRun(_GameStateManager.CurrentFloor, self.NormalsClearedThisFloor, self.ShopDoneThisFloor, true, runTime)
-		local score = _GameStateManager:ComputeRunScore()
-		log("[FloorManager] GAME CLEAR! score=" .. tostring(score) .. " (floor=" .. tostring(_GameStateManager.CurrentFloor) .. ")")
-		_MetaProgression:AwardScore(score)
+		-- 잔여 차액 정산(보통 0 — 팝업 시점/엔드리스 층별로 이미 지급). 화면에는 런 전체 획득분을 표시.
+		local delta = _GameStateManager:TakeUnawardedScore()
+		if delta > 0 then _MetaProgression:AwardScore(delta) end
+		local totalScore = _GameStateManager.awardedScore
+		log("[FloorManager] GAME CLEAR (stop)! runScore=" .. tostring(totalScore) .. " (floor=" .. tostring(_GameStateManager.CurrentFloor) .. ")")
 		local pc = self:FirstPlayerComponent()
 		if pc ~= nil then
-			self:ClientShowGameClear(score, pc.UserId)
+			self:ClientShowGameClear(totalScore, pc.UserId)
 		end
 	end
 

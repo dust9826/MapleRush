@@ -174,9 +174,22 @@ script GameConstants extends Logic
 
 	property integer Floor1NormalStages = 4
 
-	property integer MaxFloors = 3
+	-- 층당 일반 스테이지 수 상한 — 5층부터 8 고정 (endless_doc §2.5 #1). §1.4 난이도 곡선이 이 상한에 의존.
+	property integer NormalStagesCap = 8
 
-	property number HpAddPerFloor = 0.20
+	-- 1사이클 층 수 = 테마 수(3) = "계속 진행" 팝업 지점. 구 MaxFloors — 엔드리스 도입으로 "게임의 끝"이 아니게 됨 (endless_doc §2.4).
+	property integer FloorsPerCycle = 3
+
+	-- ===== 적 체력 누진 합연산 (endless_doc §1.1): 배율(f) = 1 + Base×(f−1) + Step×(f−1)(f−2)/2 =====
+	-- 2층 +30%, 3층 +40%, 4층 +50% … 누적. 플레이어 ATK 성장(2차식)과 최고차항 비율이 일정해 배율 상한 불필요(§1.3).
+	-- ⚠ 이 밸런스는 보상 이코노미(RewardStatChance 0.5 / 스탯 보상 +2 ATK / 층당 스테이지 수)에 직접 결합 —
+	--   셋 중 하나라도 바꾸면 endless_doc §1.3~§1.4 표를 재계산할 것 (MR-F 원칙).
+	property number HpAddBase = 0.30
+
+	property number HpAddStep = 0.10
+
+	-- stageCache 총 키 상한(약 100층분, blob ≈24KB). 초과 시 최고층 키부터 폐기 (endless_doc §2.7.3).
+	property integer MaxStageRecordKeys = 1000
 
 	property string MapNormal = "map02"
 
@@ -328,13 +341,16 @@ script GameConstants extends Logic
 	property number VignetteOpenIntensity = 3.0
 
 	method integer NormalStagesForFloor(integer floor)
-		-- 층별 일반 스테이지 진행 횟수: 4 + 1*(층수-1) (stage_design_doc §2.2.3)
-		return self.Floor1NormalStages + (floor - 1)
+		-- 층별 일반 스테이지 진행 횟수: 4 + (층-1), 상한 NormalStagesCap(=8, 5층부터 고정) (endless_doc §2.5 #1)
+		local n = self.Floor1NormalStages + (floor - 1)
+		if n > self.NormalStagesCap then n = self.NormalStagesCap end
+		return n
 	end
 
 	method number EnemyHpMultForFloor(integer floor)
-		-- 적 체력 배율 = 1 + HpAddPerFloor*(층-1) (합연산). 1층=1.0 / 2층=1.2 / 3층=1.4.
-		return 1.0 + self.HpAddPerFloor * (floor - 1)
+		-- 적 체력 배율 = 누진 합연산 닫힌 형태 (endless_doc §1.1). 1층 ×1.0 / 2층 ×1.3 / 3층 ×1.7 / 5층 ×2.8 / 10층 ×7.3.
+		if floor < 1 then floor = 1 end
+		return 1.0 + self.HpAddBase * (floor - 1) + self.HpAddStep * (floor - 1) * (floor - 2) / 2.0
 	end
 
 	method number ClampMeso(number meso)

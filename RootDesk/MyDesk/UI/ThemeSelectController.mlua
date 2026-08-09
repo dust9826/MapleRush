@@ -3,10 +3,9 @@ script ThemeSelectController extends Component
 
 	property Entity themeRoot = "5e33e100-135f-40cd-a712-f41612d14b8c"
 
-	-- 상단 층 이미지 (1층/2층). Open() 시 CurrentFloor에 맞는 하나만 노출.
-	property Entity floor1Img = "ed30640c-6746-4790-a1b4-4ed126de55e2"
-
-	property Entity floor2Img = "983c03f1-ebfd-4635-b986-b2b71614b177"
+	-- 상단 층 표시 텍스트 "{n}층" (endless_doc §2.8 — 이미지 2장 방식은 3층 이상 표시 불가라 텍스트로 전환.
+	-- 커스텀 폰트는 MSW 미지원 검증 완료 → FontType.Default, Alignment=MiddleCenter는 authoring 시 지정).
+	property TextComponent floorText = "83d4b084-523d-4cd9-8010-c1408d3a4ee7"
 
 	-- 3테마 카드 (오르비스 / 엘나스 / 폐광). 버튼 = 클릭 + Enable 토글 대상.
 	property ButtonComponent btnOrbis = "8ce13f30-c7c0-4dcd-8f4e-ee29013f6734"
@@ -41,12 +40,11 @@ script ThemeSelectController extends Component
 	end
 
 	@ExecSpace("ClientOnly")
-	method void Open(boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
-		-- 테마 선택 팝업: 층 이미지 갱신 + 미플레이 테마 카드만 노출(Enable 토글).
+	method void Open(integer floor, boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
+		-- 테마 선택 팝업: 층 텍스트 갱신 + 미플레이 테마 카드만 노출(Enable 토글).
+		-- floor는 서버가 RPC 인자로 전달 (@Sync CurrentFloor는 RPC보다 늦게 도착할 수 있어 스테일 — FloorManager 참조).
 		self.themeRoot.Enable = true
-		local floor = _GameStateManager.CurrentFloor
-		if isvalid(self.floor1Img) then self.floor1Img.Enable = (floor == 1) end
-		if isvalid(self.floor2Img) then self.floor2Img.Enable = (floor == 2) end
+		if isvalid(self.floorText) then self.floorText.Text = tostring(floor) .. "층" end
 		self.btnOrbis.Entity.Enable = orbisAvailable
 		self.btnElnath.Entity.Enable = elnathAvailable
 		self.btnDeepmine.Entity.Enable = deepmineAvailable

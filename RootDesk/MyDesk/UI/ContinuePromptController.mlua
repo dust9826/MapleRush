@@ -1,0 +1,62 @@
+@Component
+script ContinuePromptController extends Component
+
+	-- 계속 진행 확인 팝업 (endless_doc §2.4): 3층(1사이클) 완주 시 완주 UI 위에 겹쳐 "계속 다음을 이어가시겠습니까?"를 묻는다.
+	-- 완주 UI(GameClearGroup)와 별개 UIGroup(displayOrder 20) — Dim 스프라이트(raycast)가 아래 완주 UI 버튼 입력을 차단.
+
+	property Entity promptRoot = "bc5851b2-f8a1-4016-bb66-03b4319c83e9"
+
+	property ButtonComponent btnContinue = "38eea4dc-e5c7-4acb-8440-c1b97a570886"
+
+	property ButtonComponent btnStop = "c3ce5855-add0-4949-b33b-eef2e7a03643"
+
+	property any hContinue = nil
+
+	property any hStop = nil
+
+	@ExecSpace("ClientOnly")
+	method void OnBeginPlay()
+		-- FloorManager에 등록 + 숨김 + 버튼 연결.
+		_FloorManager.continueUI = self
+		if isvalid(self.promptRoot) then self.promptRoot.Enable = false end
+		self.hContinue = self.btnContinue.Entity:ConnectEvent(ButtonClickEvent, self.OnContinueClick)
+		self.hStop = self.btnStop.Entity:ConnectEvent(ButtonClickEvent, self.OnStopClick)
+		log("[ContinuePromptController] registered")
+	end
+
+	@ExecSpace("ClientOnly")
+	method void OnEndPlay()
+		-- 버튼 해제.
+		if self.hContinue ~= nil then self.btnContinue.Entity:DisconnectEvent(ButtonClickEvent, self.hContinue) end
+		if self.hStop ~= nil then self.btnStop.Entity:DisconnectEvent(ButtonClickEvent, self.hStop) end
+	end
+
+	@ExecSpace("ClientOnly")
+	method void Open()
+		-- 팝업 표시 (FloorManager.ClientShowContinuePrompt가 완주 UI를 연 뒤 호출).
+		if isvalid(self.promptRoot) then self.promptRoot.Enable = true end
+		log("[ContinuePromptController] opened")
+	end
+
+	@ExecSpace("ClientOnly")
+	method void OnContinueClick(ButtonClickEvent event)
+		-- [계속하기]: 팝업+완주 UI 닫고 엔드리스 진행 (런·타이머·콤보 유지 — endless_doc §2.4).
+		if isvalid(self.promptRoot) then self.promptRoot.Enable = false end
+		if _FloorManager.gameClearUI ~= nil and isvalid(_FloorManager.gameClearUI) then
+			---@type GameClearController
+			local gc = _FloorManager.gameClearUI
+			gc:Close()
+		end
+		_FloorManager:RequestContinueEndless()
+		log("[ContinuePromptController] continue -> endless")
+	end
+
+	@ExecSpace("ClientOnly")
+	method void OnStopClick(ButtonClickEvent event)
+		-- [그만두기]: 런 종료(기록 제출 — endless_doc §2.3.3 ③) → 기존 완주 UI 버튼 흐름 활성.
+		if isvalid(self.promptRoot) then self.promptRoot.Enable = false end
+		_FloorManager:RequestStopAtClear()
+		log("[ContinuePromptController] stop -> submit + game clear")
+	end
+
+end

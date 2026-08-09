@@ -11,8 +11,6 @@ script RecordStorage extends Logic
 	@Sync property integer BestStageInFloor = 0     -- 해당 층 내 클리어한 일반 스테이지 수
 	@Sync property string BestPhase = ""            -- "normal" | "shop" | "boss_cleared"
 	@Sync property number BestTime = 0.0            -- 위 진행도 도달까지 최소 누적 시간(초)
-	-- 전 층 완주 최소 시간(초). 0 = 미완주. 랭킹 명세 §3.1의 개인 최고 기록이자 로비 '내 기록' 표시값.
-	@Sync property number BestClearTime = 0.0
 	-- 스테이지별 이전 최고 시간(HUD 이전기록 라인). key "floor-progress" -> 초.
 	@Sync property SyncTable<string, number> StageBests
 
@@ -71,7 +69,6 @@ script RecordStorage extends Logic
 		self.BestPhase = ""
 		self.BestTime = 0.0
 		self.bestScore = 0
-		self.BestClearTime = 0.0
 		self.totalRuns = 0
 		self.stageCache = {}
 		-- StageBests(@Sync)는 세션 시작 시 비어 있고 로드는 유저당 1회 → 별도 clear 불필요(솔로 전제).
@@ -86,7 +83,7 @@ script RecordStorage extends Logic
 		self.BestStageInFloor = math.floor(tonumber(rec.maxStageInFloor) or 0)
 		self.BestPhase = tostring(rec.bestFloorPhase or "")
 		self.BestTime = tonumber(rec.bestTime) or 0.0
-		self.BestClearTime = tonumber(rec.bestClearTime) or 0.0
+		-- 구 blob의 bestClearTime(완주 시간 축)은 도달 층 축 전환으로 폐기 — 읽지 않고 무시 (endless_doc §2.3.2).
 		self.totalRuns = math.floor(tonumber(rec.totalRuns) or 0)
 		self.stageCache = {}
 		if rec.stageRecords ~= nil then
@@ -128,24 +125,6 @@ script RecordStorage extends Logic
 		return centis / 100.0
 	end
 
-	method integer EncodeRankScore(number clearTime)
-		-- ★ 리더보드 순위 점수(랭킹 명세 §3.2 재정의). 완주 시간 하나만으로 비교한다 — 플레이 수/콤보/처치 수 미반영.
-		--   SortableDataStorage는 내림차순 정렬이므로 (10^8 - 센티초)로 뒤집어 "짧을수록 큰 점수"로 만든다.
-		--   미완주(clearTime<=0)는 0을 반환하고 호출부가 제출을 건너뛴다(패키지도 score<=0은 목록에서 제외).
-		--   0.01초 단위 저장이라 완전히 같은 시간 = 완전히 같은 점수 → 패키지 RankMode=Rank가 공동 순위를 부여한다.
-		if clearTime <= 0 then return 0 end
-		local centis = math.floor(clearTime * 100)
-		if centis < 0 then centis = 0 end
-		if centis > self.TIME_MAX - 1 then centis = self.TIME_MAX - 1 end
-		return self.TIME_MAX - centis
-	end
-
-	method number DecodeRankClearTime(integer score)
-		-- 순위 점수에서 완주 시간(초) 복원(EncodeRankScore의 역). 유효하지 않은 점수면 -1.
-		if score <= 0 or score > self.TIME_MAX then return -1.0 end
-		return (self.TIME_MAX - score) / 100.0
-	end
-
 	@ExecSpace("ServerOnly")
 	method void StampStage(integer floor, integer progressAfterClear, number elapsed)
 		-- 스테이지 클리어 시점 누적시간을 (층-진행도) 키로 최소값 기록(HUD 이전기록 라인용). 인메모리만, 런 종료 때 flush.
@@ -160,9 +139,10 @@ script RecordStorage extends Logic
 
 	@ExecSpace("ServerOnly")
 	method boolean SubmitRun(integer floor, integer normalsCleared, boolean shopDone, boolean bossCleared, number elapsed)
-		-- 런 종료(사망/클리어) 시 로컬 기록 처리와 글로벌 제출을 분리한다(랭킹 명세 §6-1).
-		--   ① 로컬 베스트 기록(층/진행도/시간)은 미완주 런에서도 항상 갱신 — 자기경쟁 표시용.
-		--   ② 전 층 완주(fullClear)일 때만 BestClearTime 갱신 + 리더보드 제출. 게임 오버는 글로벌 랭킹에 남지 않는다.
+		-- 런 종료 시 1회 호출 (endless_doc §2.3.3 — ①사망 ②포기 ③완주 후 그만두기 전 경로 공통).
+		--   ① 로컬 베스트 기록(층/진행도/시간)은 항상 갱신 — 자기경쟁 표시용.
+		--   ② 리더보드도 항상 제출 — 랭킹 축 = 도달 층 > 층 내 진행도 > 소요 시간 (무릉도장 방식, §2.3.2).
+		--      미완주 런도 "N층 도달"로 정당한 기록. SortableDataStorage가 유저당 최고 점수만 유지한다.
 		--   반환값: 로컬 신기록이면 true.
 		self.totalRuns = self.totalRuns + 1
 
@@ -186,29 +166,44 @@ script RecordStorage extends Logic
 			log("[RecordStorage] NEW LOCAL RECORD floor=" .. tostring(floor) .. " prog=" .. tostring(progress) .. " time=" .. tostring(elapsed))
 		end
 
-		-- ② 전 층 완주만 글로벌 대상. bossCleared=true는 최종 층 클리어에서만 전달됨(FloorManager.GameClear).
-		local fullClear = bossCleared and floor >= _GameConstants.MaxFloors
-		if fullClear then
-			if self.BestClearTime <= 0 or elapsed < self.BestClearTime then
-				self.BestClearTime = elapsed
-				log("[RecordStorage] NEW BEST CLEAR TIME=" .. tostring(elapsed))
-			end
-			-- 이번 런이 개인 베스트보다 느려도 현재 베스트로 제출한다(첫 제출이 ProfileCode 미확정 등으로 실패했던 경우 복구용).
-			--   SetScoreAndWait(force=false)가 기존 점수 이하는 무시하므로 중복 등록 비용은 없다.
-			self:SubmitToLeaderboard(self:EncodeRankScore(self.BestClearTime))
-		else
-			log("[RecordStorage] 미완주 런 — 글로벌 리더보드 제출 안 함 (floor=" .. tostring(floor) .. " boss=" .. tostring(bossCleared) .. ")")
-		end
+		-- ② 리더보드 — 항상 제출. 이번 런이 개인 베스트보다 낮아도 현재 베스트(bestScore)로 제출한다
+		--   (첫 제출이 ProfileCode 미확정 등으로 실패했던 경우 복구용 — SetScoreAndWait(force=false)가 이하 점수는 무시).
+		self:SubmitToLeaderboard(self.bestScore)
 
 		self:Persist()
 		return isNew
 	end
 
 	@ExecSpace("ServerOnly")
-	method void Persist()
-		-- blob 1키 저장(이벤트 드리븐 — 런 종료 시 1회). value ≤ 4KB 목표(datastorage.md).
-		if self.ownerUserId == "" then return end
+	method void PruneStageCache()
+		-- stageCache 총 키 상한 정리 (endless_doc §2.7.3): MaxStageRecordKeys 초과 시 "가장 높은 층"의 키부터 폐기.
+		-- 낮은 층 키는 모든 런이 통과해 비교에 계속 쓰이고, 프론티어 키는 재통과 시 자가 복구된다. BestFloor 스칼라는 별도 보존.
 		self:EnsureCache()
+		local cap = _GameConstants.MaxStageRecordKeys
+		local count = 0
+		for _, _v in pairs(self.stageCache) do count = count + 1 end
+		while count > cap do
+			local topFloor = -1
+			local topKey = ""
+			for k, _v in pairs(self.stageCache) do
+				local fs = string.match(tostring(k), "^(%d+)%-")
+				local f = math.floor(tonumber(fs) or 0)
+				if f > topFloor then
+					topFloor = f
+					topKey = tostring(k)
+				end
+			end
+			if topKey == "" then break end
+			self.stageCache[topKey] = nil
+			count = count - 1
+		end
+	end
+
+	@ExecSpace("ServerOnly")
+	method void Persist()
+		-- blob 1키 저장(이벤트 드리븐 — 런 종료 시 1회). 4KB는 실패 임계가 아니라 과금 단위(하드 리밋 300KB — endless_doc §2.7.2).
+		if self.ownerUserId == "" then return end
+		self:PruneStageCache()
 		local sr = {}
 		for k, v in pairs(self.stageCache) do
 			sr[k] = v
@@ -219,11 +214,14 @@ script RecordStorage extends Logic
 			bestFloorPhase = self.BestPhase,
 			bestTime = self.BestTime,
 			bestScore = self.bestScore,
-			bestClearTime = self.BestClearTime,
 			totalRuns = self.totalRuns,
 			stageRecords = sr,
 		}
 		local blob = _UtilLogic:TableToString(rec)
+		-- 키당 실제 크기 측정용(§2.7.3 각주 — 24바이트 추정치 검증). 런 종료 시 1회라 비용 없음.
+		local keyCount = 0
+		for _k, _v in pairs(sr) do keyCount = keyCount + 1 end
+		log("[RecordStorage] persist blob=" .. tostring(string.len(blob)) .. "B keys=" .. tostring(keyCount))
 		---@type UserDataStorage
 		local storage = _DataStorageService:GetUserDataStorage(self.ownerUserId)
 		storage:SetAsync(self.SaveKey, blob, function(errorCode, value)
@@ -281,16 +279,16 @@ script RecordStorage extends Logic
 			return
 		end
 		local cycleIndex = _RankingDataStorageLogic.ConfigData:GetCycleIndex(_DateTimeLogic:GetTimeElapsed())
-		-- 내 순위 — 미완주자는 애초에 리더보드에 등록되지 않으므로 조회해도 Rank=0(로비가 안내 문구로 처리).
-		--   BestClearTime은 싱글턴 소유자(ownerUserId)의 값이라 요청자와 다를 수 있다(MetaProgression의 senderUserId 가드와 동일 이슈).
-		--   따라서 '요청자 == 소유자'일 때만 미완주 조기 반환으로 DataStorage 조회를 아끼고, 그 외에는 정상 조회한다.
+		-- 내 순위 — 기록 없는 유저는 리더보드에 등록되지 않으므로 조회해도 Rank=0(로비가 안내 문구로 처리).
+		--   bestScore는 싱글턴 소유자(ownerUserId)의 값이라 요청자와 다를 수 있다 → '요청자 == 소유자'일 때만
+		--   기록 없음 조기 반환으로 DataStorage 조회를 아끼고, 그 외에는 정상 조회한다.
 		local myRank = 0
-		local skipQuery = (senderUserId == self.ownerUserId) and self.BestClearTime <= 0
+		local skipQuery = (senderUserId == self.ownerUserId) and self.bestScore <= 0
 		if skipQuery == false then
 			local myData = _RankingDataCacheLogic:GetMyRankingDataAndWait(profileCode, cycleIndex)
 			if myData ~= nil then myRank = myData.Rank end
 		end
-		-- 상위 topN → 표시용 행 문자열 배열(RPC는 table). 행은 "순위. 플레이어명   완주시간"만 담는다(§3.3).
+		-- 상위 topN → 표시용 행 문자열 배열(RPC는 table). 행 = "순위. 플레이어명   N층   시간" (endless_doc §2.3.5).
 		local validPageNo = _RankingDataStorageLogic:GetValidPageNo(1, topN)
 		local list = _RankingDataStorageLogic:GetRankingDataList(validPageNo, topN)
 		local rows = {}
@@ -298,16 +296,16 @@ script RecordStorage extends Logic
 		for i = 1, #list do
 			---@type RankingData
 			local d = list[i]
-			local clearTime = self:DecodeRankClearTime(d.Score)
-			-- 완주 점수로 디코드되지 않는 행(구 인코딩 잔존 데이터 등)은 목록에서 제외한다.
-			if clearTime >= 0 then
+			local rowFloor = self:DecodeFloor(d.Score)
+			-- 층으로 디코드되지 않는 행(Ranking4 이전 구 인코딩 잔존 등)은 목록에서 제외한다.
+			if rowFloor >= 1 then
 				local name = d.Tag
 				if name == nil or name == "" then name = "익명" end
 				rowCount = rowCount + 1
-				rows[rowCount] = tostring(d.Rank) .. ".  " .. name .. "   " .. self:FormatBest(clearTime)
+				rows[rowCount] = tostring(d.Rank) .. ".  " .. name .. "   " .. tostring(rowFloor) .. "층   " .. self:FormatBest(self:DecodeTime(d.Score))
 			end
 		end
-		log("[RecordStorage] leaderboard rows=" .. tostring(rowCount) .. " myRank=" .. tostring(myRank) .. " myClear=" .. tostring(self.BestClearTime))
+		log("[RecordStorage] leaderboard rows=" .. tostring(rowCount) .. " myRank=" .. tostring(myRank) .. " myBestFloor=" .. tostring(self.BestFloor))
 		self:ClientReceiveLeaderboard(myRank, rows, senderUserId)
 	end
 
