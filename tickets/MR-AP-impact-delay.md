@@ -1,7 +1,7 @@
 ---
 id: MR-AP
 title: 공격 예고 개편 — 이펙트 선행 + 판정 유예 (ImpactDelay) + 패링창 주황구간 전용화
-status: review
+status: done
 owner: dust9826
 area: mixed
 touches: [RootDesk/MyDesk/Core/GameConstants.mlua, RootDesk/MyDesk/Enemy/EnemyMelee.mlua, RootDesk/MyDesk/Enemy/EnemyRanged.mlua, RootDesk/MyDesk/Enemy/Boss/BossController.mlua, RootDesk/MyDesk/Telegraph/TelegraphService.mlua, RootDesk/MyDesk/Telegraph/TelegraphRenderer.mlua, RootDesk/MyDesk/Effect/EffectTable.csv, RootDesk/MyDesk/Sound/SoundTable.csv]

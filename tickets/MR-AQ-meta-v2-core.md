@@ -1,7 +1,7 @@
 ---
 id: MR-AQ
 title: 메타 강화 ver2 코어 (선형 비용식 CostBase/CostStep + 20종 데이터 + 환불 재계산 + 수급 층보너스)
-status: review
+status: done
 owner: dust9826
 area: script
 depends_on: []
