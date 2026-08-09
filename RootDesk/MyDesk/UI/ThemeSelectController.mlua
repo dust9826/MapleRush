@@ -40,10 +40,10 @@ script ThemeSelectController extends Component
 	end
 
 	@ExecSpace("ClientOnly")
-	method void Open(boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
+	method void Open(integer floor, boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
 		-- 테마 선택 팝업: 층 텍스트 갱신 + 미플레이 테마 카드만 노출(Enable 토글).
+		-- floor는 서버가 RPC 인자로 전달 (@Sync CurrentFloor는 RPC보다 늦게 도착할 수 있어 스테일 — FloorManager 참조).
 		self.themeRoot.Enable = true
-		local floor = _GameStateManager.CurrentFloor
 		if isvalid(self.floorText) then self.floorText.Text = tostring(floor) .. "층" end
 		self.btnOrbis.Entity.Enable = orbisAvailable
 		self.btnElnath.Entity.Enable = elnathAvailable

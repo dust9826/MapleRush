@@ -101,18 +101,19 @@ script FloorManager extends Logic
 		local deepmineUsed = self.usedThemes ~= nil and self.usedThemes["deepmine"] == true
 		local pc = self:FirstPlayerComponent()
 		if pc ~= nil then
-			self:ClientShowThemeSelect(not orbisUsed, not elnathUsed, not deepmineUsed, pc.UserId)
+			-- 층 번호는 RPC 인자로 전달 — 클라가 @Sync CurrentFloor를 읽으면 RPC가 동기화를 앞질러 스테일 층이 표시됨(엔드리스 continue 직후 실측).
+			self:ClientShowThemeSelect(_GameStateManager.CurrentFloor, not orbisUsed, not elnathUsed, not deepmineUsed, pc.UserId)
 		end
 	end
 
 	@ExecSpace("Client")
-	method void ClientShowThemeSelect(boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
+	method void ClientShowThemeSelect(integer floor, boolean orbisAvailable, boolean elnathAvailable, boolean deepmineAvailable)
 		-- 클라: 3테마 선택 팝업. UI 미등록 시 첫 가용 테마 자동 선택.
 		_InputRouter:SetContext("Node")
 		-- 선택/전환 커버 로딩화면 표시(스테이지 준비되면 ClientStageReset이 숨김).
 		_SelectBackdrop:ShowLoading(true)
 		if self.themeUI ~= nil then
-			self.themeUI:Open(orbisAvailable, elnathAvailable, deepmineAvailable)
+			self.themeUI:Open(floor, orbisAvailable, elnathAvailable, deepmineAvailable)
 		else
 			log_warning("[FloorManager] themeUI not registered — auto first available")
 			if orbisAvailable then
