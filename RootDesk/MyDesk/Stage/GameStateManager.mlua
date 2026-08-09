@@ -100,6 +100,18 @@ script GameStateManager extends Logic
 		return true
 	end
 
+	@ExecSpace("ServerOnly")
+	method integer ComputeRunScore()
+		-- 런 점수 단일 공식 (meta_upgrade_doc_ver2 §1.1): 일반×1 + 엘리트×2 + 보스×3 + (도달 최고 층−1)×2.
+		-- 전층 클리어(FloorManager.GameClear)와 게임오버(StageManager.GameOver)가 공통 호출 — 실패 페널티 없음.
+		-- CurrentFloor는 런 중 단조 증가(StartRun에서 1로 리셋)라 그대로 "도달 최고 층".
+		local floorBonus = (self.CurrentFloor - 1) * _GameConstants.ScorePerFloorReached
+		return self.NormalClears * _GameConstants.ScorePerNormal
+			+ self.EliteClears * _GameConstants.ScorePerElite
+			+ self.BossClears * _GameConstants.ScorePerBoss
+			+ floorBonus
+	end
+
 	method number EffectiveAttack()
 		-- 데미지 계산용 실효 공격력 = 기본 공격력 × 엘리트 런 보정(곱연산 누적). 모든 데미지 산식이 이걸 쓴다.
 		return self.AttackStat * self.RunAttackMult

@@ -119,6 +119,18 @@ script GameConstants extends Logic
 
 	property integer ScoreCap = 65535
 
+	-- ===== 런 점수 공식 (meta_upgrade_doc_ver2 §1.1 — 클리어/게임오버 공통, 페널티 없음) =====
+	-- 런 점수 = 일반×ScorePerNormal + 엘리트×ScorePerElite + 보스×ScorePerBoss + (도달 최고 층−1)×ScorePerFloorReached
+	property integer ScorePerNormal = 1
+
+	property integer ScorePerElite = 2
+
+	-- ⚠ ver2 §7-2: 완주 인센티브 부족(완주28 vs 3층실패25) 판명 시 ×3→×5 상향 후보 — MR-E 확정
+	property integer ScorePerBoss = 3
+
+	-- ⚠ ver2 §7-6: 층 계수(×2)는 MR-E 후 확정
+	property integer ScorePerFloorReached = 2
+
 	property integer MesoPerNormalClear = 10
 
 	property integer MesoPerBossClear = 150
