@@ -181,39 +181,39 @@ script LobbyController extends Component
 
 	@ExecSpace("ClientOnly")
 	method void RefreshRecordBoard()
-		-- 기록판 = 전 층 완주 기록만 표시(랭킹 명세 §3.3). 미완주 진행도는 글로벌 기록판에 섞지 않는다.
-		--   순위 라인(recordRankText)은 완주자일 때 ShowLeaderboard가 전담하고, 미완주면 여기서 비운다.
+		-- 기록판 = 도달 층 축 개인 베스트 (endless_doc §2.3.5). 기록이 있는 모든 유저가 대상(완주 여부 무관).
+		--   순위 라인(recordRankText)은 기록 보유 시 ShowLeaderboard가 전담하고, 미보유면 여기서 비운다.
 		if isvalid(self.recordLineText) == false then return end
-		if _RecordStorage.BestClearTime <= 0 then
-			self.recordLineText.Text = "아직 완주 기록이 없습니다."
+		if _RecordStorage.HasRecord == false then
+			self.recordLineText.Text = "아직 기록이 없습니다."
 			if isvalid(self.recordTimeText) then self.recordTimeText.Text = "" end
 			if isvalid(self.recordRankText) then self.recordRankText.Text = "" end
 			return
 		end
-		self.recordLineText.Text = "내 최고 완주 기록"
+		self.recordLineText.Text = "내 최고 기록 — " .. tostring(_RecordStorage.BestFloor) .. "층"
 		if isvalid(self.recordTimeText) then
-			self.recordTimeText.Text = _RecordStorage:FormatBest(_RecordStorage.BestClearTime)
+			self.recordTimeText.Text = _RecordStorage:FormatBest(_RecordStorage.BestTime)
 		end
 	end
 
 	@ExecSpace("ClientOnly")
 	method void ShowLeaderboard(integer myRank, table rows)
-		-- 서버가 보낸 내 순위 + 상위 완주 목록 표시(랭킹 명세 §3.3). rows = "순위. 이름   완주시간" 문자열 배열.
+		-- 서버가 보낸 내 순위 + 상위 목록 표시 (endless_doc §2.3.5). rows = "순위. 이름   N층   시간" 문자열 배열.
 		self.lbReceived = true
 		if isvalid(self.recordRankText) then
-			if _RecordStorage.BestClearTime <= 0 then
-				-- 미완주자는 순위를 표시하지 않는다(RefreshRecordBoard의 안내 문구가 상태를 알린다).
+			if _RecordStorage.HasRecord == false then
+				-- 기록 없는 유저는 순위를 표시하지 않는다(RefreshRecordBoard의 안내 문구가 상태를 알린다).
 				self.recordRankText.Text = ""
 			elseif myRank > 0 then
 				self.recordRankText.Text = "글로벌 순위: #" .. tostring(myRank)
 			else
-				-- 완주했지만 아직 랭킹 테이블 갱신 전(등록 직후 등).
+				-- 기록은 있지만 아직 랭킹 테이블 갱신 전(등록 직후 등).
 				self.recordRankText.Text = "글로벌 순위: 집계 중"
 			end
 		end
 		if isvalid(self.leaderboardText) then
 			if rows == nil or #rows == 0 then
-				self.leaderboardText.Text = "아직 등록된 완주 기록이 없습니다."
+				self.leaderboardText.Text = "아직 등록된 기록이 없습니다."
 			else
 				self.leaderboardText.Text = table.concat(rows, "\n")
 			end

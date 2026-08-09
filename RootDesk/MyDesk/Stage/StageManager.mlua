@@ -579,8 +579,10 @@ script StageManager extends Logic
 		_WallClock:SetServerPaused(false)
 		self.StageActive = false
 		_GameStateManager.RunActive = false
-		-- 런 포기: 타이머만 정지(기록 미제출 — 사망/클리어만 기록, 기획서 §4.3).
-		_RunTimer:StopRun()
+		-- 런 포기도 런 종료 3경로 중 하나 — 기록 제출 (endless_doc §2.3.3 ②/§2.3.4).
+		-- 구 정책("사망/클리어만 기록")은 도달 층 축 전환으로 폐기 — 안전한 이탈로도 기록이 남아야 한다.
+		local runTime = _RunTimer:StopRun()
+		_RecordStorage:SubmitRun(_GameStateManager.CurrentFloor, _FloorManager.NormalsClearedThisFloor, _FloorManager.ShopDoneThisFloor, false, runTime)
 		-- 런 포기도 런 종료 → 콤보 초기화.
 		_ComboManager:ResetAll()
 		local map = self:GetMap()
@@ -852,7 +854,8 @@ script StageManager extends Logic
 		-- 런 종료 → 콤보 전량 초기화(다음 런으로 이어지지 않음, 영구저장 없음 — combo_doc §6).
 		_ComboManager:ResetAll()
 		_RecordStorage:SubmitRun(_GameStateManager.CurrentFloor, _FloorManager.NormalsClearedThisFloor, _FloorManager.ShopDoneThisFloor, false, runTime)
-		local score = _GameStateManager:ComputeRunScore()
+		-- 미지급 차액만 지급 — 엔드리스에서 층별 즉시 지급된 분(awardedScore)과 이중 지급 방지.
+		local score = _GameStateManager:TakeUnawardedScore()
 		_MetaProgression:AwardScore(score)
 		log("[StageManager] GAME OVER (normalClears=" .. tostring(_GameStateManager.NormalClears) .. " floor=" .. tostring(_GameStateManager.CurrentFloor) .. " score+" .. tostring(score) .. ")")
 		-- 게임오버 화면(클라). map nil이어도 크래시 없이 추적 플레이어로 폴백.
