@@ -162,12 +162,12 @@ script BossController extends Component
 		local dx = playerCenter.x - myCenter.x
 		local dist = math.abs(dx)
 
-		-- 추격 (패턴 윈드업 중에는 정지). 윈드업 중에는 StartPattern이 설정한 공격 모션 유지.
+		-- 추격 (windup/impact 중에는 정지 — StartPattern이 설정한 공격 모션 유지).
 		-- Stationary 보스(자쿰)는 추격하지 않고 제자리에서 stand 유지 — 패턴 발동은 아래 phase 로직에서 그대로.
-		if self.phase ~= "windup" and dist > 1.8 and self.Stationary == false then
+		if self.phase == "delay" and dist > 1.8 and self.Stationary == false then
 			self:ChaseToward(playerCenter.x, myCenter.x, timeScale)
 			self:PlayClip(self:AnimClip("run", _GameConstants.BossMoveClip))
-		elseif self.phase ~= "windup" then
+		elseif self.phase == "delay" then
 			self:StopMove()
 			self:PlayClip(self.standClip)
 		end
@@ -175,9 +175,13 @@ script BossController extends Component
 		self.phaseTimer -= scaledDelta
 		if self.phaseTimer > 0 then return end
 
+		-- MR-AP 타임라인: delay → windup(노랑) → [hitAt] FirePattern(이펙트/발사/발동음 + 주황 전환)
+		--               → impact(ImpactDelay 판정 유예·패링 창) → ResolvePattern(판정) → delay.
 		if self.phase == "delay" then
 			self:StartPattern(playerCenter, myCenter)
 		elseif self.phase == "windup" then
+			self:FirePattern(player, playerCenter)
+		elseif self.phase == "impact" then
 			self:ResolvePattern(player, playerCenter)
 		end
 	end
@@ -261,10 +265,8 @@ script BossController extends Component
 		if pat == nil then pat = pats[_UtilLogic:RandomIntegerRange(1, #pats)] end
 		self.curPat = pat
 		self.phase = "windup"
-		-- 판정(ResolvePattern→RequestHit)은 패링 후행창(Trail)이 닫힌 뒤(hitAt+Trail)에 해소.
-		-- 텔레그래프/명중시점(hitAt=windup)은 그대로, 판정만 Trail만큼 늦춰 트레일 구간 패링이
-		-- 명중보다 먼저 canceled를 세팅하게 함 → "패링 성공했는데 죽는" 버그 방지.
-		self.phaseTimer = pat.windup + _GameConstants.ParryWindowTrail
+		-- windup(노랑) 구간 길이 = pat.windup. hitAt(FirePattern)에 이펙트/발사, 판정은 impact 단계(ImpactDelay 뒤) — MR-AP.
+		self.phaseTimer = pat.windup
 		self.pendingAttacks = {}
 		self.telegraphIds = {}
 		self.attackCenters = {}
@@ -321,12 +323,64 @@ script BossController extends Component
 	end
 
 	@ExecSpace("ServerOnly")
-	method void ResolvePattern(Entity player, Vector2 playerCenter)
-		-- 윈드업 종료: 박스 패턴=명중 판정 / 원거리=발사. 예고 게이지는 발동 순간 제거.
-		-- RequestHit가 플레이어 사망→ResetStage로 self를 파괴할 수 있으므로 Hide를 먼저(여기선 Entity 유효).
-		self:HideTelegraph()
-		-- 보스 공격음: 패턴 인덱스(1~3) → sfx_boss_<kind>_atk<n>. 발동 순간 전 클라 재생.
+	method void FirePattern(Entity player, Vector2 playerCenter)
+		-- ★hitAt(MR-AP): 이펙트/발사/발동음 '선행' 단계. 판정은 impact 단계(ImpactDelay 뒤) — ResolvePattern.
+		-- 예고 게이지는 여기서 숨기지 않는다 — 판정까지 주황(패링 유효)/빨강 알파상승으로 유지(클라 시간유도 전환).
+		-- 보스 공격음: 패턴 인덱스(1~3) → sfx_boss_<kind>_atk<n>. hitAt(이펙트와 동시) 전 클라 재생 (§6.1).
 		self:PlayBossAtkSfx(self.curPat)
+		local pat = self.curPat
+		if pat == nil then
+			if isvalid(self.Entity) then self.phase = "delay" self.phaseTimer = _BossConfig.BossPatternDelay end
+			return
+		end
+		local dly = _GameConstants.ImpactDelayUnparryable
+		if pat.parryable then dly = _GameConstants.ImpactDelayParryable end
+		if pat.cls == "box" then
+			-- 박스 임팩트 이펙트: hitAt에 각 히트박스 중심 1회(전 클라). curFx="" 이면 스킵. (판정 시점→hitAt 이동이 MR-AP 핵심)
+			if self.curFx ~= "" and self.attackCenters ~= nil then
+				for _, c in ipairs(self.attackCenters) do
+					self:PlayImpactFx(self.curFx, c.x, c.y)
+				end
+			end
+		else
+			-- ranged: 발사는 hitAt 그대로(§7.1 — 비행 시간=회피 창). 레인은 impact 동안 주황으로 유지 후 판정 단계에서 제거.
+			local map = self.Entity.CurrentMap
+			local myPos = self.Entity.TransformComponent.WorldPosition
+			local myCenter = Vector2(myPos.x, myPos.y + 0.5)
+			if isvalid(map) then
+				if pat.mode == "fan" then
+					for i = -1, 1 do
+						self.shotIndex += 1
+						local dir = _CombatPrimitives:DirectionTo(myCenter, Vector2(self.AimTargetX, self.AimTargetY + i * _BossConfig.BossTripleSpread))
+					self:SpawnProj(map, myCenter, dir, pat.parryable)
+					end
+				elseif pat.mode == "horizontal" then
+					self.shotIndex += 1
+					local sgn = 1.0
+					if self.AimTargetX < myCenter.x then sgn = -1.0 end
+					self:SpawnProj(map, myCenter, Vector2(sgn, 0), pat.parryable)
+					-- 박수 레이저 빔 플래시(연출 전용). 발사 행을 따라 수평 빔, 판정은 위 투사체가 담당.
+					self:ShowZakumBeam(myCenter.x, myCenter.y, sgn)
+				else
+					self.shotIndex += 1
+					local dir = _CombatPrimitives:DirectionTo(myCenter, Vector2(self.AimTargetX, self.AimTargetY))
+					self:SpawnProj(map, myCenter, dir, pat.parryable)
+				end
+				log("[BossController] " .. pat.id .. " fired (" .. pat.mode .. ")")
+			end
+			-- 부채꼴 기즈모(3갈래 레인)는 발사 순간 종료.
+			self.TelegraphTriple = false
+		end
+		self.phase = "impact"
+		self.phaseTimer = dly
+		log("[BossController] " .. pat.id .. " impact fx at hitAt (delay=" .. tostring(dly) .. "s)")
+	end
+
+	@ExecSpace("ServerOnly")
+	method void ResolvePattern(Entity player, Vector2 playerCenter)
+		-- 판정 해소(hitAt+ImpactDelay): 박스 패턴=명중 판정(패링 canceled 제외·유예 중 박스 밖 이탈=자동 회피). 예고 게이지 제거.
+		-- RequestHit가 플레이어 사망→ResetStage로 self를 파괴할 수 있으므로 Hide를 먼저(여기선 Entity 유효 — LEA-2011 가드).
+		self:HideTelegraph()
 		local pat = self.curPat
 		if pat == nil then
 			if isvalid(self.Entity) then self.phase = "delay" self.phaseTimer = _BossConfig.BossPatternDelay end
@@ -347,39 +401,8 @@ script BossController extends Component
 				local hitComp = player:GetComponent("script.PlayerHit")
 				if hitComp ~= nil then hitComp:RequestHit("boss:" .. pat.id, self.Entity) end
 			end
-			-- 박스 임팩트 이펙트: 발동 순간 각 히트박스 중심에 1회(전 클라). curFx="" 이면 스킵.
-			if self.curFx ~= "" and self.attackCenters ~= nil then
-				for _, c in ipairs(self.attackCenters) do
-					self:PlayImpactFx(self.curFx, c.x, c.y)
-				end
-			end
 			self.pendingAttacks = {}
 			self.attackCenters = {}
-		else
-			local map = self.Entity.CurrentMap
-			local myPos = self.Entity.TransformComponent.WorldPosition
-			local myCenter = Vector2(myPos.x, myPos.y + 0.5)
-			if isvalid(map) then
-				if pat.mode == "fan" then
-					for i = -1, 1 do
-						self.shotIndex += 1
-						local dir = _CombatPrimitives:DirectionTo(myCenter, Vector2(self.AimTargetX, self.AimTargetY + i * _BossConfig.BossTripleSpread))
-						self:SpawnProj(map, myCenter, dir, pat.parryable)
-					end
-				elseif pat.mode == "horizontal" then
-					self.shotIndex += 1
-					local sgn = 1.0
-					if self.AimTargetX < myCenter.x then sgn = -1.0 end
-					self:SpawnProj(map, myCenter, Vector2(sgn, 0), pat.parryable)
-					-- 박수 레이저 빔 플래시(연출 전용). 발사 행을 따라 수평 빔, 판정은 위 투사체가 담당.
-					self:ShowZakumBeam(myCenter.x, myCenter.y, sgn)
-				else
-					self.shotIndex += 1
-					local dir = _CombatPrimitives:DirectionTo(myCenter, Vector2(self.AimTargetX, self.AimTargetY))
-					self:SpawnProj(map, myCenter, dir, pat.parryable)
-				end
-				log("[BossController] " .. pat.id .. " fired (" .. pat.mode .. ")")
-			end
 		end
 		if isvalid(self.Entity) == false then return end
 		-- 방금 쓴 패턴을 개별 쿨다운에 등록(다음 SelectPattern에서 cd 동안 제외) — 광역은 cd가 길어 반복 억제.
@@ -444,8 +467,8 @@ script BossController extends Component
 
 	@ExecSpace("ServerOnly")
 	method void CancelWindup()
-		-- 그로기/그레이스로 윈드업이 끊기면 묵은 공격 레코드 폐기 + 패턴 사이클 리셋 (재개 후 옛 위치 명중 방지).
-		if self.phase == "windup" then
+		-- 그로기/그레이스로 윈드업/판정 유예(impact)가 끊기면 묵은 공격 레코드 폐기 + 패턴 사이클 리셋 (재개 후 옛 위치 명중 방지).
+		if self.phase == "windup" or self.phase == "impact" then
 			if self.pendingAttacks ~= nil then
 				for _, rec in ipairs(self.pendingAttacks) do
 					-- canceled를 실제로 세워야 서버측 위협 판정(AnyThreatNear 슬로우 트리거/TryParry)에서도 제외된다.

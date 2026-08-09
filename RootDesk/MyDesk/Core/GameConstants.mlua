@@ -29,9 +29,11 @@ script GameConstants extends Logic
 
 	property number GroggyParryMult = 2.0
 
-	property number ParryWindowLead = 0.15
+	-- 공격 예고 개편(MR-AP): 이펙트 선행 + 판정 유예. hitAt에 이펙트/주황 전환, 판정은 ImpactDelay 뒤 해소.
+	-- 패링 유효 구간 = [hitAt, hitAt+ImpactDelayParryable] (주황 구간 전용 — 선행창 없음, 노랑 구간 패링 불가).
+	property number ImpactDelayParryable = 0.2
 
-	property number ParryWindowTrail = 0.05
+	property number ImpactDelayUnparryable = 0.25
 
 	-- 클라이언트가 관측한 서버 시각을 이용한 입력 보정 상한. 과거 시각 위조로 판정창을 무한히 늘리지 않도록 제한한다.
 	property number NetworkCompensationMax = 0.2
@@ -287,6 +289,13 @@ script GameConstants extends Logic
 	property number TelegraphMinFill = 0.05
 
 	property Color TelegraphColorYellow = Color(1.0, 0.85, 0.15, 1.0)
+
+	-- 주황 = 확정(이펙트 출력됨) + 패링 유효 구간 표시. 게이지 가득(hitAt)~판정까지 유지 (MR-AP 3색 규칙).
+	property Color TelegraphColorOrange = Color(1.0, 0.5, 0.05, 1.0)
+
+	-- 노랑→주황 전환 블렌드 시간(초). 0=hitAt에 즉시 스냅(현재 채택 — 명확한 타이밍 신호 우선).
+	-- 부드러운 전환을 원하면 0.1 안팎으로 (주황 구간 0.2s의 절반 이상은 비권장).
+	property number TelegraphColorBlendTime = 0.0
 
 	property Color TelegraphColorRed = Color(1.0, 0.2, 0.15, 1.0)
 

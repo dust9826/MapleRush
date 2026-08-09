@@ -9,7 +9,9 @@ script TelegraphService extends Logic
 	--   "box"    근접·광역. center=박스 중심, hw/hh=반폭/반높이. 필=아래→위 수직 차오름, 프레임=풀박스. dir 무시.
 	--   "ranged" 원거리(투사체). center=보스 중심(원점), hw=레인 반길이(=발사축), hh=레인 반폭, dir=발사 단위방향.
 	--            필=원점→바깥(dir축) 차오름, 프레임=레인 풀박스.
-	-- parryable: true=노랑(근접/원거리), false=빨강(광역 회피전용). 클라가 색 결정.
+	-- parryable: true=노랑→주황(hitAt 전환), false=빨강 고정(hitAt부터 알파 상승). 클라가 색 결정 (MR-AP 3색).
+	-- 주황 전환은 별도 RPC 없이 시간 유도: 게이지 가득(elapsed>=windup) = hitAt = 색 전환. 필 완성과 정확히 동기.
+	-- impactDelay(주황/알파상승 구간 길이)는 parryable에서 유도(레코드와 동일 규칙) — 게이지는 판정(Hide)까지 유지.
 
 	property integer nextId = 0
 
@@ -56,12 +58,16 @@ script TelegraphService extends Logic
 		for i = #self.clientList, 1, -1 do
 			if self.clientList[i].id == id then table.remove(self.clientList, i) end
 		end
+		-- impactDelay = 주황(패링)/빨강 알파상승 구간 길이. parryable에서 유도(서버 레코드와 동일 규칙).
+		local impactDelay = _GameConstants.ImpactDelayUnparryable
+		if parryable then impactDelay = _GameConstants.ImpactDelayParryable end
 		table.insert(self.clientList, {
 			id = id,
 			center = center,
 			hw = hw,
 			hh = hh,
 			windup = windup,
+			impactDelay = impactDelay,
 			parryable = parryable,
 			kind = kind,
 			dirX = dirX,

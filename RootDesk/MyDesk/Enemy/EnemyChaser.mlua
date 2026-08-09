@@ -26,6 +26,10 @@ script EnemyChaser extends Component
 	@HideFromInspector
 	property integer mapKindCache = 0
 
+	-- 접촉 연출(이펙트+공격음) 재발동 잔여 시간(MR-AP §5/§6 배선). 겹친 채 매 프레임 스팸 방지 — 0.5s 게이트.
+	@HideFromInspector
+	property number contactFxTimer = 0.0
+
 	@ExecSpace("ServerOnly")
 	method void OnBeginPlay()
 		-- 클립셋 캐시 + stand 캡처(모델 기본 SpriteRUID, AnimSet IdleClip 있으면 override).
@@ -122,6 +126,7 @@ script EnemyChaser extends Component
 		end
 
 		-- 접촉 판정: 내 몸 hurtbox vs 플레이어 hurtbox 겹치면 피격 요청. RequestHit이 i-frame/중복(0.2s)/사망 처리.
+		if self.contactFxTimer > 0 then self.contactFxTimer -= delta end
 		local myHb = _CombatPrimitives:HurtboxOf(self.Entity, _GameConstants.EnemyHboxHW, _GameConstants.EnemyHboxHH, 0)
 		local pHb = _CombatPrimitives:HurtboxOf(player, _GameConstants.PlayerHboxHW, _GameConstants.PlayerHboxHH, _GameConstants.PlayerCenterYOffset)
 		if _CombatPrimitives:BoxBoxOverlap(Vector2(myHb.cx, myHb.cy), myHb.hw, myHb.hh, Vector2(pHb.cx, pHb.cy), pHb.hw, pHb.hh) then
@@ -129,6 +134,14 @@ script EnemyChaser extends Component
 			local hitComp = player:GetComponent("script.PlayerHit")
 			if hitComp ~= nil then
 				hitComp:RequestHit(self.HitSource .. ":" .. self.Entity.Name, self.Entity)
+			end
+			-- 접촉 연출(MR-AP): 접촉 순간 = hitAt. 종족 이펙트(enemy_<species>_hit) + 공격음(sfx_atk_<species>)을
+			-- 접촉 지점(플레이어 hurtbox 중심)에 재생. 0.5s 게이트로 겹침 스팸 방지 (i-frame 중에도 접촉 연출은 유지).
+			if self.contactFxTimer <= 0 then
+				self.contactFxTimer = 0.5
+				if hp ~= nil then hp:PlaySpeciesSfx("atk") end
+				local fxKey = self:ImpactFxKey(hp)
+				if fxKey ~= "" then self:PlayImpactFx(fxKey, pHb.cx, pHb.cy) end
 			end
 		end
 
@@ -148,6 +161,36 @@ script EnemyChaser extends Component
 			if isvalid(u) then return u end
 		end
 		return nil
+	end
+
+	method string ImpactFxKey(any hp)
+		-- 종족별 접촉 임팩트 이펙트 키(EffectTable: enemy_<species>_hit). 종족 미지정(제네릭)이면 "" = 이펙트 없음.
+		if hp == nil then return "" end
+		---@type EnemyHealth
+		local h = hp
+		if h.Species == "" then return "" end
+		return "enemy_" .. h.Species .. "_hit"
+	end
+
+	@ExecSpace("Multicast")
+	method void PlayImpactFx(string key, number cx, number cy)
+		-- 접촉 임팩트 이펙트: 접촉 지점(cx,cy)에 1회(전 클라). 크기/오프셋/페이드는 EffectTable(key).
+		if key == "" then return end
+		local map = self.Entity.CurrentMap
+		if isvalid(map) == false then return end
+		local clip = _EffectTable:Clip(key)
+		if clip == "" then return end
+		local sc = _EffectTable:Scale(key)
+		local fo = _EffectTable:Offset(key)
+		local pos = Vector3(cx + fo.x, cy + fo.y, 0)
+		local fade = _EffectTable:Fade(key)
+		-- instigator=맵이라 적 파괴 후에도 재생이 이어짐 → 시리얼 추적(스테이지 리셋 때 일괄 제거).
+		if fade > 0 then
+			_EffectTable:PlayEffectFaded(clip, map, pos, _EffectTable:Rot(key), Vector3(sc.x, sc.y, 1), _EffectTable:Options(key), fade)
+		else
+			local serial = _EffectService:PlayEffect(clip, map, pos, _EffectTable:Rot(key), Vector3(sc.x, sc.y, 1), false, _EffectTable:Options(key))
+			_EffectTable:Track(serial)
+		end
 	end
 
 	@ExecSpace("ServerOnly")

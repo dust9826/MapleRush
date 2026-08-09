@@ -1,7 +1,7 @@
 ---
 id: MR-T
 title: 보스 패턴 시스템 (3보스 9패턴 + 예고 게이지 + 패링 윈도우 + 거리밴드 선택)
-status: in-progress
+status: done
 owner: dust9826
 area: mixed
 touches:

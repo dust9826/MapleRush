@@ -76,8 +76,9 @@ script TelegraphRenderer extends Logic
 		for i = #list, 1, -1 do
 			local t = list[i]
 			local elapsed = now - t.recvAt
-			-- 안전 만료: 서버 Hide가 누락돼도 windup+1s 후 자동 제거(stuck 방지).
-			if elapsed > t.windup + 1.0 then
+			-- 안전 만료: 서버 Hide가 누락돼도 windup+impactDelay+1s 후 자동 제거(stuck 방지).
+			-- (MR-AP: 게이지는 hitAt 이후에도 impactDelay 동안 주황/알파상승으로 유지 — 제거는 서버 Hide가 권위.)
+			if elapsed > t.windup + (t.impactDelay or 0.25) + 1.0 then
 				table.remove(list, i)
 			else
 				if slot < self.poolSize then
@@ -99,10 +100,38 @@ script TelegraphRenderer extends Logic
 		local fillFrac = progress
 		if fillFrac < _GameConstants.TelegraphMinFill then fillFrac = _GameConstants.TelegraphMinFill end
 
+		-- 3색 규칙(MR-AP): 게이지 가득(elapsed>=windup=hitAt) 순간이 곧 색 전환 — 별도 통지 없이 시간 유도.
+		--   parryable: 노랑(차오름) → 주황(hitAt~판정, 패링 유효 구간 표시)
+		--   비패링:    빨강 고정, hitAt부터 판정까지 알파(밝기)만 상승 (색 혼동 없이 임박 고지)
+		local committed = elapsed >= t.windup
+		local frameAlpha = _GameConstants.TelegraphFrameAlpha
+		local fillAlpha = _GameConstants.TelegraphFillAlpha
 		local baseCol = _GameConstants.TelegraphColorRed
-		if t.parryable then baseCol = _GameConstants.TelegraphColorYellow end
-		local frameCol = Color(baseCol.r, baseCol.g, baseCol.b, _GameConstants.TelegraphFrameAlpha)
-		local fillCol = Color(baseCol.r, baseCol.g, baseCol.b, _GameConstants.TelegraphFillAlpha)
+		if t.parryable then
+			baseCol = _GameConstants.TelegraphColorYellow
+			if committed then
+				-- 노랑→주황 부드러운 보간: hitAt부터 BlendTime에 걸쳐 lerp (하드 스냅 방지). 시작점=hitAt이라 타이밍 신호 유지.
+				local y = _GameConstants.TelegraphColorYellow
+				local o = _GameConstants.TelegraphColorOrange
+				local blend = _GameConstants.TelegraphColorBlendTime
+				local k = 1.0
+				if blend > 0 then
+					k = (elapsed - t.windup) / blend
+					if k > 1 then k = 1 end
+				end
+				baseCol = Color(y.r + (o.r - y.r) * k, y.g + (o.g - y.g) * k, y.b + (o.b - y.b) * k, 1.0)
+			end
+		elseif committed then
+			-- 빨강 알파 상승: 주황 구간 진행도 k(0→1)로 FillAlpha→0.95 보간. 프레임도 함께 밝아짐.
+			local dly = t.impactDelay or 0.25
+			local k = 1.0
+			if dly > 0 then k = (elapsed - t.windup) / dly end
+			if k > 1 then k = 1 end
+			fillAlpha = fillAlpha + (0.95 - fillAlpha) * k
+			frameAlpha = frameAlpha + (0.6 - frameAlpha) * k
+		end
+		local frameCol = Color(baseCol.r, baseCol.g, baseCol.b, frameAlpha)
+		local fillCol = Color(baseCol.r, baseCol.g, baseCol.b, fillAlpha)
 
 		local frame = self:FrameHolder(slot)
 		local fill = self:FillHolder(slot)

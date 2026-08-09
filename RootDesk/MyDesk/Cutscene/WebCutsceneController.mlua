@@ -10,6 +10,11 @@ script WebCutsceneController extends Component
 	-- 페이지 클릭 전달용 WebView. 바인딩 주입.
 	property WebViewComponent webView = "65b73d3a-3d7c-44fe-ae2f-58c0dda484bb"
 
+	-- 네이티브 인트로 컷신(CutsceneController)을 든 엔티티. 웹 컷신이 끝날 때 같이 종료시켜
+	-- "웹 컷신이 걷혔는데 아래에서 인게임 컷신이 계속 돌던" 문제를 막는다(둘은 동시에 시작된다).
+	-- 네이티브 쪽이 로비 노출·타이틀 BGM·입력 컨텍스트 인계를 담당하므로 '무시'가 아니라 '정상 종료'시킨다.
+	property Entity nativeCutsceneEntity = "bbd2f578-c00c-4e3e-b4d1-a842f3d999d0"
+
 	-- 폴백 자동 종료 시간(초). 정상 종료는 end.html 로드 감지(OnWebLoad)가 담당하고,
 	-- 이 타이머는 네트워크 문제 등으로 종료 감지가 안 될 때의 안전장치.
 	property number Duration = 90.0
@@ -30,6 +35,9 @@ script WebCutsceneController extends Component
 		-- 키 핸들러(ESC 스킵 + 키→클릭 변환) + 페이지 로드 이벤트(종료 감지) 연결.
 		self.keyHandler = _InputService:ConnectEvent(KeyDownEvent, self.OnKeyDown)
 		if isvalid(self.webView) then
+			-- 마우스 클릭이 페이지로 전달되면 중앙 클릭존에 걸려 컷신이 일시정지된다 → 실제 클릭 전달 차단.
+			-- 게임 키(Space/←→)로 보내는 Click(...)은 컴포넌트 API 직접 호출이라 이 플래그와 무관하게 동작.
+			self.webView.ClickingEnabled = false
 			self.loadHandler = self.webView.Entity:ConnectEvent(WebLoadCompleteEvent, self.OnWebLoad)
 		end
 		log("[WebCutsceneController] started (fallback=" .. tostring(self.Duration) .. "s)")
@@ -88,12 +96,32 @@ script WebCutsceneController extends Component
 
 	@ExecSpace("ClientOnly")
 	method void Close(string reason)
-		-- 웹뷰 컷신 종료(루트 숨김).
+		-- 웹뷰 컷신 종료(루트 숨김) + 동시에 돌던 네이티브 인트로 컷신도 종료.
 		self.closed = true
 		if isvalid(self.webRoot) then
 			self.webRoot.Enable = false
 		end
+		self:EndNativeCutscene()
 		log("[WebCutsceneController] closed reason=" .. reason)
+	end
+
+	@ExecSpace("ClientOnly")
+	method void EndNativeCutscene()
+		-- 네이티브 컷신을 정상 종료(EndCutscene)시킨다 — 숨기기만 하면 로비 노출·타이틀 BGM·입력 컨텍스트 인계가 빠진다.
+		-- 이미 끝난 뒤면 CutsceneController가 phase=="done" 가드로 무시하므로 중복 호출은 무해.
+		local e = self.nativeCutsceneEntity
+		if isvalid(e) == false then
+			log_warning("[WebCutsceneController] native cutscene entity not bound — 인게임 컷신이 남을 수 있음")
+			return
+		end
+		---@type CutsceneController
+		local cc = e:GetComponent("script.CutsceneController")
+		if cc == nil then
+			log_warning("[WebCutsceneController] CutsceneController not found on bound entity")
+			return
+		end
+		cc:EndCutscene()
+		log("[WebCutsceneController] native intro cutscene ended together")
 	end
 
 end
