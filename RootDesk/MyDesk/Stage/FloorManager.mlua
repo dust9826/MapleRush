@@ -464,8 +464,8 @@ script FloorManager extends Logic
 		-- 런 종료 → 콤보 전량 초기화 (combo_doc §6).
 		_ComboManager:ResetAll()
 		_RecordStorage:SubmitRun(_GameStateManager.CurrentFloor, self.NormalsClearedThisFloor, self.ShopDoneThisFloor, true, runTime)
-		local score = _GameStateManager.NormalClears + _GameStateManager.EliteClears * 2 + _GameStateManager.BossClears * 3
-		log("[FloorManager] GAME CLEAR! score=" .. tostring(score))
+		local score = _GameStateManager:ComputeRunScore()
+		log("[FloorManager] GAME CLEAR! score=" .. tostring(score) .. " (floor=" .. tostring(_GameStateManager.CurrentFloor) .. ")")
 		_MetaProgression:AwardScore(score)
 		local pc = self:FirstPlayerComponent()
 		if pc ~= nil then

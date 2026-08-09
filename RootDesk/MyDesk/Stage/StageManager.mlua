@@ -852,9 +852,9 @@ script StageManager extends Logic
 		-- 런 종료 → 콤보 전량 초기화(다음 런으로 이어지지 않음, 영구저장 없음 — combo_doc §6).
 		_ComboManager:ResetAll()
 		_RecordStorage:SubmitRun(_GameStateManager.CurrentFloor, _FloorManager.NormalsClearedThisFloor, _FloorManager.ShopDoneThisFloor, false, runTime)
-		local score = _GameStateManager.NormalClears + _GameStateManager.EliteClears * 2 + _GameStateManager.BossClears * 3
+		local score = _GameStateManager:ComputeRunScore()
 		_MetaProgression:AwardScore(score)
-		log("[StageManager] GAME OVER (normalClears=" .. tostring(_GameStateManager.NormalClears) .. " score+" .. tostring(score) .. ")")
+		log("[StageManager] GAME OVER (normalClears=" .. tostring(_GameStateManager.NormalClears) .. " floor=" .. tostring(_GameStateManager.CurrentFloor) .. " score+" .. tostring(score) .. ")")
 		-- 게임오버 화면(클라). map nil이어도 크래시 없이 추적 플레이어로 폴백.
 		local map = self:GetMap()
 		local users = nil

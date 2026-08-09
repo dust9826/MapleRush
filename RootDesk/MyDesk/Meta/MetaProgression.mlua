@@ -1,14 +1,16 @@
 @Logic
 script MetaProgression extends Logic
 
-	-- 영구(메타) 강화: 클리어 점수로 10종 강화를 레벨제로 구매/환불. 런 시작 시 base에 합산 (meta_upgrade_doc_ver1).
-	-- 점수·레벨 모두 UserDataStorage 영속. 자동보너스(구버전) 폐기 → 레벨/점수 소비 시스템으로 교체.
+	-- 영구(메타) 강화: 런 점수로 20종 강화를 레벨제로 구매/환불. 런 시작 시 base에 합산 (meta_upgrade_doc_ver2).
+	-- 점수·레벨 모두 UserDataStorage 영속. 비용식은 선형 증가: cost(Lv) = costBase + costStep×(Lv−1) — 얕은 강화는 step=0.
 
 	-- 누적 강화 점수 (캡 65535). @Sync로 UI 표시.
 	@Sync
 	property integer MetaScore = 0
 
-	-- 강화 id -> 현재 레벨. @Sync로 클라 UI 반영. id: atk/life/dash/recover/itemcap(능력치), ironbody/chamgong/immovable/manji/spin(능력).
+	-- 강화 id -> 현재 레벨. @Sync로 클라 UI 반영.
+	-- id: atk/life/dash/recover/itemcap/parry/meso/reward/movespeed/dashatk(능력치),
+	--     ironbody/chamgong/immovable/manji/spin(능력), merchant/prepared/stylist/reroll/discount(유틸리티).
 	@Sync
 	property SyncTable<string, integer> Levels
 
@@ -23,19 +25,32 @@ script MetaProgression extends Logic
 	@HideFromInspector property any ui = nil
 
 	method void EnsureMeta()
-		-- 강화 메타 테이블 1회 빌드 (max=최대레벨, cost=레벨당 점수요구치). 수치는 _MetaConfig(기획자 편집)에서 읽는다.
+		-- 강화 메타 테이블 1회 빌드 (max=최대레벨, costBase=1레벨 비용, costStep=레벨당 증가분). 수치는 _MetaConfig(기획자 편집)에서 읽는다.
 		if self.meta ~= nil then return end
 		self.meta = {
-			atk = { max = _MetaConfig.AtkMax, cost = _MetaConfig.AtkCost },
-			life = { max = _MetaConfig.LifeMax, cost = _MetaConfig.LifeCost },
-			dash = { max = _MetaConfig.DashMax, cost = _MetaConfig.DashCost },
-			recover = { max = _MetaConfig.RecoverMax, cost = _MetaConfig.RecoverCost },
-			itemcap = { max = _MetaConfig.ItemCapMax, cost = _MetaConfig.ItemCapCost },
-			ironbody = { max = _MetaConfig.IronBodyMax, cost = _MetaConfig.IronBodyCost },
-			chamgong = { max = _MetaConfig.ChamgongMax, cost = _MetaConfig.ChamgongCost },
-			immovable = { max = _MetaConfig.ImmovableMax, cost = _MetaConfig.ImmovableCost },
-			manji = { max = _MetaConfig.ManjiMax, cost = _MetaConfig.ManjiCost },
-			spin = { max = _MetaConfig.SpinMax, cost = _MetaConfig.SpinCost },
+			-- 능력치 (ver2 §3.1)
+			atk = { max = _MetaConfig.AtkMax, costBase = _MetaConfig.AtkCostBase, costStep = _MetaConfig.AtkCostStep },
+			life = { max = _MetaConfig.LifeMax, costBase = _MetaConfig.LifeCostBase, costStep = _MetaConfig.LifeCostStep },
+			dash = { max = _MetaConfig.DashMax, costBase = _MetaConfig.DashCostBase, costStep = _MetaConfig.DashCostStep },
+			recover = { max = _MetaConfig.RecoverMax, costBase = _MetaConfig.RecoverCostBase, costStep = _MetaConfig.RecoverCostStep },
+			itemcap = { max = _MetaConfig.ItemCapMax, costBase = _MetaConfig.ItemCapCostBase, costStep = _MetaConfig.ItemCapCostStep },
+			parry = { max = _MetaConfig.ParryMax, costBase = _MetaConfig.ParryCostBase, costStep = _MetaConfig.ParryCostStep },
+			meso = { max = _MetaConfig.MesoGainMax, costBase = _MetaConfig.MesoGainCostBase, costStep = _MetaConfig.MesoGainCostStep },
+			reward = { max = _MetaConfig.RewardChanceMax, costBase = _MetaConfig.RewardChanceCostBase, costStep = _MetaConfig.RewardChanceCostStep },
+			movespeed = { max = _MetaConfig.MoveSpeedMax, costBase = _MetaConfig.MoveSpeedCostBase, costStep = _MetaConfig.MoveSpeedCostStep },
+			dashatk = { max = _MetaConfig.DashAtkMax, costBase = _MetaConfig.DashAtkCostBase, costStep = _MetaConfig.DashAtkCostStep },
+			-- 능력 (ver2 §3.2)
+			ironbody = { max = _MetaConfig.IronBodyMax, costBase = _MetaConfig.IronBodyCostBase, costStep = _MetaConfig.IronBodyCostStep },
+			chamgong = { max = _MetaConfig.ChamgongMax, costBase = _MetaConfig.ChamgongCostBase, costStep = _MetaConfig.ChamgongCostStep },
+			immovable = { max = _MetaConfig.ImmovableMax, costBase = _MetaConfig.ImmovableCostBase, costStep = _MetaConfig.ImmovableCostStep },
+			manji = { max = _MetaConfig.ManjiMax, costBase = _MetaConfig.ManjiCostBase, costStep = _MetaConfig.ManjiCostStep },
+			spin = { max = _MetaConfig.SpinMax, costBase = _MetaConfig.SpinCostBase, costStep = _MetaConfig.SpinCostStep },
+			-- 유틸리티 (ver2 §3.3)
+			merchant = { max = _MetaConfig.MerchantMax, costBase = _MetaConfig.MerchantCostBase, costStep = _MetaConfig.MerchantCostStep },
+			prepared = { max = _MetaConfig.PreparedMax, costBase = _MetaConfig.PreparedCostBase, costStep = _MetaConfig.PreparedCostStep },
+			stylist = { max = _MetaConfig.StylistMax, costBase = _MetaConfig.StylistCostBase, costStep = _MetaConfig.StylistCostStep },
+			reroll = { max = _MetaConfig.RerollMax, costBase = _MetaConfig.RerollCostBase, costStep = _MetaConfig.RerollCostStep },
+			discount = { max = _MetaConfig.DiscountMax, costBase = _MetaConfig.DiscountCostBase, costStep = _MetaConfig.DiscountCostStep },
 		}
 	end
 
@@ -47,12 +62,14 @@ script MetaProgression extends Logic
 		return m.max
 	end
 
-	method integer GetCost(string upgradeId)
-		-- 강화 레벨당 점수요구치. _MetaConfig 기반.
+	method integer GetCost(string upgradeId, integer level)
+		-- "level 레벨을 구매할 때"의 비용 = costBase + costStep×(level−1) (ver2 §2 선형 비용식).
+		-- 얕은 강화(step=0)는 레벨 무관 고정값 — 기존 동작과 동일.
 		self:EnsureMeta()
 		local m = self.meta[upgradeId]
 		if m == nil then return 0 end
-		return m.cost
+		if level < 1 then level = 1 end
+		return m.costBase + m.costStep * (level - 1)
 	end
 
 	method void OnBeginPlay()
@@ -108,31 +125,34 @@ script MetaProgression extends Logic
 		if m == nil then return end
 		local lv = self:GetLevel(upgradeId)
 		if lv >= m.max then return end
-		if self.MetaScore < m.cost then
-			log("[MetaProgression] buy denied (need " .. tostring(m.cost) .. ", have " .. tostring(self.MetaScore) .. ") " .. upgradeId)
+		local cost = self:GetCost(upgradeId, lv + 1)
+		if self.MetaScore < cost then
+			log("[MetaProgression] buy denied (need " .. tostring(cost) .. ", have " .. tostring(self.MetaScore) .. ") " .. upgradeId)
 			return
 		end
 		self.Levels[upgradeId] = lv + 1
-		self.MetaScore = self.MetaScore - m.cost
+		self.MetaScore = self.MetaScore - cost
 		self:PersistMeta()
-		log("[MetaProgression] buy " .. upgradeId .. " -> Lv" .. tostring(lv + 1) .. " (score=" .. tostring(self.MetaScore) .. ")")
+		log("[MetaProgression] buy " .. upgradeId .. " -> Lv" .. tostring(lv + 1) .. " (cost=" .. tostring(cost) .. ", score=" .. tostring(self.MetaScore) .. ")")
 	end
 
 	@ExecSpace("Server")
 	method void RequestRefundLevel(string upgradeId)
 		-- 클라 − 버튼 → 레벨 −1 (점수 환불). 본인만.
+		-- 환불액 = cost(현재 레벨) — 구매 당시와 동일 금액이라 왕복 손실 0 (ver2 §4, 이력 저장 불필요).
 		if senderUserId ~= self.ownerUserId then return end
 		self:EnsureMeta()
 		local m = self.meta[upgradeId]
 		if m == nil then return end
 		local lv = self:GetLevel(upgradeId)
 		if lv <= 0 then return end
+		local refundAmount = self:GetCost(upgradeId, lv)
 		self.Levels[upgradeId] = lv - 1
-		local refunded = self.MetaScore + m.cost
+		local refunded = self.MetaScore + refundAmount
 		if refunded > _GameConstants.ScoreCap then refunded = _GameConstants.ScoreCap end
 		self.MetaScore = refunded
 		self:PersistMeta()
-		log("[MetaProgression] refund " .. upgradeId .. " -> Lv" .. tostring(lv - 1) .. " (score=" .. tostring(self.MetaScore) .. ")")
+		log("[MetaProgression] refund " .. upgradeId .. " -> Lv" .. tostring(lv - 1) .. " (+" .. tostring(refundAmount) .. ", score=" .. tostring(self.MetaScore) .. ")")
 	end
 
 	@ExecSpace("ServerOnly")
@@ -163,7 +183,7 @@ script MetaProgression extends Logic
 
 	@ExecSpace("ServerOnly")
 	method void AwardScore(integer score)
-		-- 게임 클리어 시에만 적립 (이벤트 드리븐). 변경 시에만 저장.
+		-- 런 종료 시 적립 — 전층 클리어(FloorManager.GameClear)와 게임오버(StageManager.GameOver) 공통, 동일 공식·페널티 없음 (ver2 §1.1).
 		if score <= 0 then return end
 		local newScore = self.MetaScore + score
 		if newScore > _GameConstants.ScoreCap then newScore = _GameConstants.ScoreCap end
@@ -224,6 +244,58 @@ script MetaProgression extends Logic
 	method number GetSpinBonus()
 		-- 회전베기 추가 반지름(+0.5 wu/Lv). 총 반지름 = base + 이 값.
 		return self:GetLevel("spin") * _MetaConfig.SpinPerLevel
+	end
+
+	-- ===== ver2 신규 10종 getter — 적용 지점 배선은 MR-AR (미배선 상태에서도 구매/표시는 동작) =====
+
+	method number GetParryWindowBonus()
+		-- 패링 선행 윈도우 보너스(+0.01초/Lv). 총 선행창 = base + 이 값. (ver2 §7-1 재설계 검토 대상)
+		return self:GetLevel("parry") * _MetaConfig.ParryPerLevel
+	end
+
+	method number GetMesoGainMult()
+		-- 메소 획득 배율(+2%/Lv 가산). 지급 메소 = 기본 × 이 값.
+		return 1.0 + self:GetLevel("meso") * _MetaConfig.MesoGainPerLevel
+	end
+
+	method number GetRewardChanceBonus()
+		-- 보상 등장 확률 %p 가산(+0.5%p/Lv). 각 보상 확률 = 기본 + 이 값 (상한 +10%p라 클램프 불필요).
+		return self:GetLevel("reward") * _MetaConfig.RewardChancePerLevel
+	end
+
+	method number GetMoveSpeedMult()
+		-- 이동 속도 배율(+2%/Lv 곱연산 → 1.02^Lv, 최대 ×1.346). InputSpeed에 곱한다.
+		return (1.0 + _MetaConfig.MoveSpeedPerLevel) ^ self:GetLevel("movespeed")
+	end
+
+	method number GetDashAtkBonus()
+		-- 대시 공격력 계수 가산(+2%p/Lv → +0.5). 일반·강화 대시 계수 양쪽에 동일 가산.
+		return self:GetLevel("dashatk") * _MetaConfig.DashAtkPerLevel
+	end
+
+	method number GetShopInitPriceMult()
+		-- 상인 인맥: 상점 초기 가격 배율(−10%/Lv → 최소 ×0.7).
+		return 1.0 - self:GetLevel("merchant") * _MetaConfig.MerchantPerLevel
+	end
+
+	method integer GetStartItemBonus()
+		-- 준비된 자: 런 시작 시 지급할 랜덤 아이템 개수(+1/Lv, 최대 2).
+		return math.floor(self:GetLevel("prepared") * _MetaConfig.PreparedPerLevel)
+	end
+
+	method number GetComboKeepBonus()
+		-- 스타일리스트: 콤보 유지 시간 보너스(+0.5초/Lv). 총 유지 = base + 이 값.
+		return self:GetLevel("stylist") * _MetaConfig.StylistPerLevel
+	end
+
+	method integer GetRerollCharges()
+		-- 선택지 재설정: 런당 노드 재추첨 횟수(+1회/Lv). 런 시작 시 최대 충전.
+		return math.floor(self:GetLevel("reroll") * _MetaConfig.RerollPerLevel)
+	end
+
+	method number GetShopGrowthReduction()
+		-- 상점 할인: 구매 후 가격 상승 배율 감소분(−0.1/Lv). 적용 배율 = 기본(×2.0) − 이 값.
+		return self:GetLevel("discount") * _MetaConfig.DiscountPerLevel
 	end
 
 	@ExecSpace("ClientOnly")
