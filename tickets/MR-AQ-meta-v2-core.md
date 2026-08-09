@@ -1,11 +1,11 @@
 ---
 id: MR-AQ
 title: 메타 강화 ver2 코어 (선형 비용식 CostBase/CostStep + 20종 데이터 + 환불 재계산 + 수급 층보너스)
-status: in-progress
+status: review
 owner: dust9826
 area: script
 depends_on: []
-touches: [RootDesk/MyDesk/Meta, RootDesk/MyDesk/Stage/StageManager.mlua, RootDesk/MyDesk/Stage/FloorManager.mlua, docs/stage_design_doc_ver3.md]
+touches: [RootDesk/MyDesk/Meta, RootDesk/MyDesk/Core/GameConstants.mlua, RootDesk/MyDesk/Stage, docs/stage_design_doc_ver3.md]
 branch: feat/meta-v2
 created: 2026-08-09
 updated: 2026-08-09
@@ -25,20 +25,21 @@ updated: 2026-08-09
 
 ## Acceptance criteria
 
-- [ ] 20종 전 항목이 `MetaConfig` 인스펙터 수치로 정의되고 `meta` 테이블에 등재 (MAX 누적 합 = 2,808)
-- [ ] 반복 강화 구매 시 비용이 `base + step×(Lv−1)`로 레벨마다 증가, 잔액 부족/최대 레벨 검증 유지
-- [ ] `Lv N → N−1` 환불액 = `cost(N)` (반복 강화 왕복 손실 0, 얕은 강화 기존 동작 회귀 없음)
-- [ ] 완주/게임오버 모두 층 도달 보너스 포함 동일 공식 (1층=0 / 2층=+2 / 3층=+4)
-- [ ] 기존 저장 데이터(`metaScore`/`metaLevels` CSV) 그대로 로드 (마이그레이션 없음)
+- [x] 20종 전 항목이 `MetaConfig` 인스펙터 수치로 정의되고 `meta` 테이블에 등재 (MAX 누적 합 = 2,808)
+- [x] 반복 강화 구매 시 비용이 `base + step×(Lv−1)`로 레벨마다 증가, 잔액 부족/최대 레벨 검증 유지
+- [x] `Lv N → N−1` 환불액 = `cost(N)` (반복 강화 왕복 손실 0, 얕은 강화 기존 동작 회귀 없음)
+- [x] 완주/게임오버 모두 층 도달 보너스 포함 동일 공식 (1층=0 / 2층=+2 / 3층=+4)
+- [x] 기존 저장 데이터(`metaScore`/`metaLevels` CSV) 그대로 로드 (마이그레이션 없음)
 
 ## Subtasks
 
-- [ ] MetaConfig: 기존 10종 `Cost`→`CostBase`+`CostStep=0` 개편 + 신규 10종 프로퍼티 (문서 §3 표 수치)
-- [ ] MetaProgression: EnsureMeta 20종 / `GetCost(id, level)` / RequestBuyLevel·RequestRefundLevel 레벨별 비용
-- [ ] MetaProgression: 신규 getter — 메소 획득 배율·보상 확률 %p·이속 배율·대시 공격력 %p·상점 초기가/상승률·시작 아이템·콤보 유지·노드 재설정 횟수
-- [ ] StageManager/FloorManager: 층 도달 보너스 (`(HighestFloor−1)×2`, MetaConfig 계수화)
-- [ ] 문서 정정 (stage_design_doc_ver3 §4.5 + AwardScore 주석)
-- [ ] Verify: 빌드 클린 + 구매/환불 왕복·레벨별 비용 로그 확인
+- [x] MetaConfig: 기존 10종 `Cost`→`CostBase`+`CostStep=0` 개편 + 신규 10종 프로퍼티 (문서 §3 표 수치)
+- [x] MetaProgression: EnsureMeta 20종 / `GetCost(id, level)` / RequestBuyLevel·RequestRefundLevel 레벨별 비용
+- [x] MetaProgression: 신규 getter — 메소 획득 배율·보상 확률 %p·이속 배율·대시 공격력 %p·상점 초기가/상승률·시작 아이템·콤보 유지·노드 재설정 횟수
+- [x] 점수 공식 단일화: `GameStateManager:ComputeRunScore()` + `GameConstants.ScorePer*` 4종 계수화 — GameClear/GameOver 공통 호출
+- [x] 문서 정정 (stage_design_doc_ver3 §4.5·§7 표 + AwardScore 주석) + meta_upgrade_doc_ver2 저장소 반입
+- [x] Verify: 빌드 클린 + 런타임 로그 PASS — 선형 비용(meso 4→6→8), 환불 역순(+8→+6→+4), 왕복 손실 0(101→101),
+      얕은 강화 회귀 없음(life cost=3), 공식 28/12/2 시나리오 일치, 기존 저장 로드 정상
 
 ## Notes / decisions
 
