@@ -26,6 +26,14 @@ script GameStateManager extends Logic
 	@Sync
 	property boolean RunActive = false
 
+	-- 엔드리스 진행 중 (3층 완주 후 [계속하기] 선택 — endless_doc §2.4). 런 종료/재시작 시 StartRun이 리셋.
+	@Sync
+	property boolean EndlessActive = false
+
+	-- 이번 런에서 이미 지급한 메타 점수 누계 (서버 전용). 지급 지점마다 ComputeRunScore와의 차액만 지급해
+	-- 층별 즉시 지급(endless_doc §2.6)과 런 종료 정산이 이중 지급 없이 공존한다.
+	property integer awardedScore = 0
+
 	-- 이번 런 누적 처치 수 (결과 화면 "처치 N" 표시).
 	@Sync
 	property integer RunKills = 0
@@ -70,6 +78,9 @@ script GameStateManager extends Logic
 		self.MaxLives = _PlayerConfig.BaseMaxLives + _MetaProgression:GetBonusLives()
 		self.CurrentLives = self.MaxLives
 		self.AttackStat = _PlayerConfig.BaseAttack + _MetaProgression:GetBonusAttack()
+		-- 엔드리스/메타 지급 상태 초기화 (endless_doc §2.9)
+		self.EndlessActive = false
+		self.awardedScore = 0
 		-- 엘리트 런 지속 보정 초기화 (런 시작·게임오버 후 재시작·전층 클리어 후 재시작 전부 이 경로 — spec §5)
 		self.EliteClears = 0
 		self.RunMoveSpeedMult = 1.0
@@ -98,6 +109,17 @@ script GameStateManager extends Logic
 		if self.Meso < amount then return false end
 		self.Meso = self.Meso - amount
 		return true
+	end
+
+	@ExecSpace("ServerOnly")
+	method integer TakeUnawardedScore()
+		-- 아직 지급하지 않은 런 점수 차액을 확정하고 반환 (지급 지점: 완주 팝업 시점 / 엔드리스 층 클리어 / 게임오버).
+		-- 반환값을 그대로 _MetaProgression:AwardScore에 넘기면 이중 지급이 원천 차단된다.
+		local total = self:ComputeRunScore()
+		local delta = total - self.awardedScore
+		if delta < 0 then delta = 0 end
+		self.awardedScore = total
+		return delta
 	end
 
 	@ExecSpace("ServerOnly")
