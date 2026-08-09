@@ -1,7 +1,7 @@
 ---
 id: MR-AT
 title: 적 체력 누진 합연산 스케일링 + 층당 스테이지 상한 8 (엔드리스 대비 난이도 곡선)
-status: in-progress
+status: review
 owner: dust9826
 area: script
 depends_on: []
@@ -24,14 +24,14 @@ updated: 2026-08-09
 
 ## Acceptance criteria
 
-- [ ] 배율: 1층 ×1.00 / 2층 ×1.30 / 3층 ×1.70 / 5층 ×2.80 / 10층 ×7.30 (§1.5 표)
-- [ ] 층당 일반 스테이지: 1층 4 / 4층 7 / 5층 이상 8 고정
-- [ ] `HpAddPerFloor` 잔존 참조 0건
+- [x] 배율: 1층 ×1.00 / 2층 ×1.30 / 3층 ×1.70 / 5층 ×2.80 / 10층 ×7.30 (§1.5 표)
+- [x] 층당 일반 스테이지: 1층 4 / 4층 7 / 5층 이상 8 고정
+- [x] `HpAddPerFloor` 잔존 참조 0건
 
 ## Subtasks
 
-- [ ] GameConstants: `HpAddPerFloor` → `HpAddBase`+`HpAddStep`, `EnemyHpMultForFloor` 누진식, `NormalStagesForFloor` 상한
-- [ ] Verify: 스크립트로 배율/스테이지 수 표 대조
+- [x] GameConstants: `HpAddPerFloor` → `HpAddBase`+`HpAddStep`, `EnemyHpMultForFloor` 누진식, `NormalStagesForFloor` 상한
+- [x] Verify: 스크립트로 배율/스테이지 수 표 대조
 
 ## Notes / decisions
 
