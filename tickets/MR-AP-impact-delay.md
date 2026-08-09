@@ -1,14 +1,14 @@
 ---
 id: MR-AP
 title: 공격 예고 개편 — 이펙트 선행 + 판정 유예 (ImpactDelay) + 패링창 주황구간 전용화
-status: in-progress
+status: review
 owner: dust9826
 area: mixed
 touches: [RootDesk/MyDesk/Core/GameConstants.mlua, RootDesk/MyDesk/Enemy/EnemyMelee.mlua, RootDesk/MyDesk/Enemy/EnemyRanged.mlua, RootDesk/MyDesk/Enemy/Boss/BossController.mlua, RootDesk/MyDesk/Telegraph/TelegraphService.mlua, RootDesk/MyDesk/Telegraph/TelegraphRenderer.mlua, RootDesk/MyDesk/Effect/EffectTable.csv, RootDesk/MyDesk/Sound/SoundTable.csv]
 depends_on: [MR-T]
 branch: "feat/MR-AP-impact-delay"
 created: 2026-08-07
-updated: 2026-08-07
+updated: 2026-08-09
 ---
 
 # 공격 예고 개편 — 이펙트 선행 + 판정 유예 (ImpactDelay)
@@ -44,7 +44,9 @@ updated: 2026-08-07
   - 보스: P-E1(parryable, delay=0.2) / P-E3(광역, delay=0.25) 각각 windup→FirePattern(hitAt fx)→판정 분리 동작
   - 회귀: 사망·리셋 후 클라 게이지 잔류 0 / **보스를 impact 중 처치 → 레코드 1건 취소 + 사후 피격 없음**(dead/pending 전부 false) / 이펙트 트래킹 리셋 정리(`cleared 1 tracked combat fx`) / 런타임 Error 0
   - 데이터: EffectTable 24/24, SoundTable 51/55(+3), delayP=0.2/delayU=0.25/주황색 로드 확인
-- [ ] 이펙트 크기·3색 판별 **눈 튜닝** (CSV scalex/scaley 초기값은 추정 — §5.2 예고 박스 일치 + 3테마 배경 3색 판별 + 라이오너 0.5s 페이드 시각 확인은 사람 눈으로)
+- [x] PR #113 (base=master) — 2026-08-09
+- [ ] (이월) 이펙트 크기·연출 눈 튜닝 — CSV `scalex`/`scaley`만 조정. **피드백: 원본 라이오너 얼룩은 흙 느낌으로 더 넓게 흩뿌려져 있고 크며, 먼지가 더 많아야 함**(먼지에 가려지는 것은 의도된 연출). 현재값 라이오너/화이트팽 2/1.5.
+- [ ] (이월) 3테마 배경에서 노랑/주황/빨강 판별 최종 확인 → MR-E
 
 ## Notes / decisions
 - 쿨타임 보정 없음 — 템포 조정은 `ImpactDelay` 단일 노브로만 (MR-T 실측 9패턴 쿨타임 보존, 재검증 범위 최소화)
