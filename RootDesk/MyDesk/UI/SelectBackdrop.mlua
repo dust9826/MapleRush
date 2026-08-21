@@ -5,27 +5,40 @@ script SelectBackdrop extends Logic
 	-- 흐름: 테마/노드 선택이 뜨기 직전 ShowLoading() → 로딩 일러스트+TIP가 맵/HUD 위(선택팝업 아래)를 덮음
 	--   → 그 위에서 맵 전환 + 테마/스테이지 선택 진행 → 스테이지 준비 완료(ClientStageReset)에 HideLoading().
 	-- 목적: 선택/전환 중 뒤로 게임 맵이 비치는 것을 막고 몰입 유지 + 힌트 제공.
+	-- MR-AW: 풀 항목을 {ruid, w, h} 테이블로 확장 — 세로형 일러(2000x2613)를 LoadingOverlay가
+	--   cover(비율 유지+크롭)로 깔 수 있도록 원본 해상도를 함께 든다. 로비 배경은 배너 키아트 고정.
 
 	property any illusts = nil
 
 	property any tips = nil
 
+	-- 로비(타이틀) 배경 전용 배너 키아트 {ruid, w, h}. EnsurePools에서 빌드.
+	property any lobbyIllust = nil
+
 	-- 클라: 로딩 오버레이(LoadingOverlay) 참조. 등록은 LoadingOverlay.OnBeginPlay.
 	@HideFromInspector property any overlay = nil
 
 	method void EnsurePools()
-		-- 풀 1회 빌드(순수 데이터, 클라/서버 공통). 인트로 컷씬 7장 + 추가 일러스트 1장.
+		-- 풀 1회 빌드(순수 데이터, 클라/서버 공통). 인트로 컷씬 리메이크 7장 + 추가 일러 1장 + 테마 일러 6장.
 		if self.illusts ~= nil then return end
 		self.illusts = {
-			"ba75a198e091494ca6e59e1c881cfaeb",
-			"e93907fe1b3f47408b34762857f39ddd",
-			"bdbd146911ef4525a498f69db02accf0",
-			"7b80db4e4f954ec0becde63190147f95",
-			"3e2de5ba7dba4a4787014788faf789a7",
-			"846e0351d5274dc7a872e6618529eac6",
-			"d5afe4b5f99d454da07c866d6261d05e",
-			"695f2ae4171c4b998965d6b825cfa3cd",
+			{ ruid = "27fa40dd1901423bb09126d1c6a64ea5", w = 1920, h = 1080 },
+			{ ruid = "116119bc57c140529f5d5214204fb1d8", w = 1920, h = 1080 },
+			{ ruid = "c32519c86c964f72bac90fbc58eb6205", w = 1920, h = 1080 },
+			{ ruid = "126f2de8146f4f6390ea8039e71d7453", w = 1920, h = 1080 },
+			{ ruid = "ef0375409b7c4f009ac7d2689e01ad65", w = 1920, h = 1080 },
+			{ ruid = "bc2bfbe1a5034c29997571cc3ff1fe22", w = 1920, h = 1080 },
+			{ ruid = "1a7bbdc8ed16465eb980412f1d406481", w = 1920, h = 1080 },
+			{ ruid = "695f2ae4171c4b998965d6b825cfa3cd", w = 1920, h = 1080 },
+			-- 테마 신규 일러(세로형) — 오르비스/엘나스/폐광 각 2장.
+			{ ruid = "b08ab7a4ad7a45feb4e8df79738d5a13", w = 2000, h = 2613 },
+			{ ruid = "f6da79d2206f42828d67886a69696947", w = 2000, h = 2613 },
+			{ ruid = "0ea7df4ee8d948daba1c9ec92c4e5a50", w = 2000, h = 2613 },
+			{ ruid = "3bb15efadc134b73be0460a3639048c6", w = 2000, h = 2613 },
+			{ ruid = "7b96a0738a714163a3f802e090b2d470", w = 2000, h = 2613 },
+			{ ruid = "e8a7edf1ef89434b97a1286111f6a457", w = 2000, h = 2613 },
 		}
+		self.lobbyIllust = { ruid = "0675cb39992a42038020785b70afda40", w = 1920, h = 1080 }
 		self.tips = {
 			"공격 받기 직전에 대시를 사용하면 슬로우 모션이 발생합니다.",
 			"슬로우 모션이 발생할 때 대시를 사용하면 대시가 1회 강화되며, 대시 횟수를 소모하지 않습니다.",
@@ -47,10 +60,16 @@ script SelectBackdrop extends Logic
 		self:EnsurePools()
 	end
 
-	method string RandomIllust()
-		-- 랜덤 스토리 일러스트 RUID.
+	method table RandomIllust()
+		-- 랜덤 스토리 일러스트 {ruid, w, h}.
 		self:EnsurePools()
 		return self.illusts[_UtilLogic:RandomIntegerRange(1, #self.illusts)]
+	end
+
+	method table LobbyIllust()
+		-- 로비(타이틀) 배경용 배너 키아트 {ruid, w, h}.
+		self:EnsurePools()
+		return self.lobbyIllust
 	end
 
 	method string RandomTip()
@@ -61,7 +80,7 @@ script SelectBackdrop extends Logic
 
 	@ExecSpace("ClientOnly")
 	method void ShowLoading(boolean showTip)
-		-- 배경 표시. showTip=true(선택/전환 로딩화면) / false(로비 배경, 일러스트만).
+		-- 배경 표시. showTip=true(선택/전환 로딩화면, 랜덤 일러) / false(로비 배경, 배너 키아트).
 		if self.overlay ~= nil and isvalid(self.overlay) then
 			self.overlay:Show(showTip)
 		end

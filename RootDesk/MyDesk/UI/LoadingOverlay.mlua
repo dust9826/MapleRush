@@ -24,9 +24,18 @@ script LoadingOverlay extends Component
 
 	@ExecSpace("ClientOnly")
 	method void Show(boolean showTip)
-		-- 랜덤 일러스트 세팅 후 표시. showTip=true면 랜덤 TIP도(선택화면), false면 TIP 숨김(로비 배경).
-		if isvalid(self.illustSprite) then
-			self.illustSprite.ImageRUID = DataRef(_SelectBackdrop:RandomIllust())
+		-- 일러스트 세팅 후 표시. showTip=true=선택/전환 로딩(랜덤 일러+TIP) / false=로비 배경(배너 키아트, TIP 숨김).
+		local pick = nil
+		if showTip then
+			pick = _SelectBackdrop:RandomIllust()
+		else
+			pick = _SelectBackdrop:LobbyIllust()
+		end
+		if isvalid(self.illustSprite) and pick ~= nil then
+			self.illustSprite.ImageRUID = DataRef(pick.ruid)
+			-- cover: 1920x1080을 비율 유지로 가득 채우고 넘치는 축은 화면 밖 크롭(세로형 일러 왜곡 방지, MR-AW).
+			local coverScale = math.max(1920.0 / pick.w, 1080.0 / pick.h)
+			self.illustSprite.Entity.UITransformComponent.RectSize = Vector2(pick.w * coverScale, pick.h * coverScale)
 		end
 		if isvalid(self.tipText) then
 			if showTip then
