@@ -1,7 +1,7 @@
 ---
 id: MR-AW
 title: 아트 드랍 적용 — 스토리 컷씬 7장 리메이크 교체 + 테마 일러 6장 로딩 풀 + 타이틀 배너 리메이크
-status: in-progress
+status: review
 owner: dust9826
 area: mixed
 depends_on: []
