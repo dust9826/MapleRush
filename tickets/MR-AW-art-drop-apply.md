@@ -32,14 +32,17 @@ updated: 2026-08-22
 
 ## Subtasks
 
-- [x] 14장 계정 리소스 업로드 (cut_v2_1~7 / illust_{theme}_{n} / banner_title_v2) — RUID는 코드 참조
+- [x] 14장 리소스 업로드 — ★그룹(euc1F) 스토리지로 재업로드 (cut_v3_1~7 / illust_*_g / banner_title_v2_g). 계정 스토리지 업로드분(cut_v2_* 등)은 월드 런타임 로드 불가(흰 화면)로 폐기.
 - [x] CutsceneController.scenes RUID 교체 (16:9 동비율이라 w/h 유지)
 - [x] SelectBackdrop 풀 {ruid,w,h} 확장 + 테마 6장 추가 + LobbyIllust(배너)
 - [x] LoadingOverlay cover RectSize 계산 + 로비 배경 배너 분기
-- [x] LobbyGroup Root/Title 숨김 (enable=false)
-- [ ] Verify (Maker MCP 이번 세션 미연결 — refresh→play 런타임 확인 이월)
+- [x] ~~LobbyGroup Root/Title 숨김~~ → 원복(enable=true). 로비 배경은 유튜브 영상이 덮고 있어 배너가 안 보임 → 로고 스트립을 다시 켜고 배너는 영상 폴백으로 유지.
+- [x] Verify — Maker 라이브 검증: 그룹 리소스 렌더 PASS(엘나스 세로형 cover 크롭 실측), 컷씬/로비/로딩 재생 확인. 최종 RUID로 refresh→play 재확인 완료.
 
 ## Notes / decisions
 
-- 계정 업로드 스프라이트 런타임 unavailable 함정(06-29 메모)은 컷씬 일러에는 해당 없음 — 기존 컷씬 8장이 전부 계정 리소스(sprite/object)로 확인됨.
+- ★근본 원인 확정: **그룹 월드는 그룹 소유(ownerType=1) 리소스만 런타임 로드 가능**. MCP 계정 스토리지 업로드(ownerType=0)는 썸네일/메타는 정상이지만 월드 런타임에서 텍스처 로드 실패(흰 화면, 로그 무). 06-29 'unavailable 함정'의 정체. → `asset_create_group_resource_storage_item(groupCode=euc1F)` 2단계 플로우로 해결(정상 렌더 실측).
+- 구 컷씬 RUID 중 1·2번("1"/"2", 7월 Maker 업로드)은 이번 드랍 cut1/cut2와 동일 파일(크기 +79B mod 헤더 일치), 3~7번은 구버전 → 전체를 cut_v3_*로 통일 교체.
+- 로비 배경의 실체는 LobbyGroup 풀스크린 유튜브 영상(LobbyController가 로비 표시 때마다 Play()). 이전의 '랜덤 일러 로비 배경'도 사실 영상 뒤에 가려져 있었음. 배너는 ShowLoading(false) 경로로 영상 뒤 폴백.
 - 테마별 로딩화면(엘나스 진입 시 엘나스 일러) 배선은 후속 — 현재 로딩 시점엔 테마 미확정 케이스가 있어 이번엔 랜덤 풀 편입까지만.
+- 계정 스토리지에 남은 사장 리소스 14건(cut_v2_1~7, illust_* 무접미, banner_title_v2)은 미사용 — 혼동 방지를 위해 추후 삭제 후보.

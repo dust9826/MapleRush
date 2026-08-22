@@ -645,7 +645,7 @@
           "name": "Title",
           "path": "/ui/LobbyGroup/Root/Title",
           "nameEditable": true,
-          "enable": false,
+          "enable": true,
           "visible": true,
           "localize": true,
           "displayOrder": 3,
