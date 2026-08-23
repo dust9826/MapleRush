@@ -24,7 +24,7 @@
           "enable": true,
           "visible": true,
           "localize": true,
-          "displayOrder": 2,
+          "displayOrder": 9,
           "pathConstraints": "//",
           "revision": 0,
           "origin": {
@@ -7043,7 +7043,7 @@
               "BestFit": false,
               "ConstraintX": 100,
               "ConstraintY": 100,
-              "Font": "Default",
+              "Font": 0,
               "FontColor": {
                 "r": 0.7803921568627451,
                 "g": 0.49019607843137253,
