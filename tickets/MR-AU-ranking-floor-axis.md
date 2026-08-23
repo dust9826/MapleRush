@@ -1,7 +1,7 @@
 ---
 id: MR-AU
 title: 글로벌 랭킹 축 교체 — 완주 시간 → 도달 층 수 (무릉도장 방식, 모든 런 제출)
-status: review
+status: done
 owner: dust9826
 area: script
 depends_on: [MR-AT]

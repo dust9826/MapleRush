@@ -1,7 +1,7 @@
 ---
 id: MR-AT
 title: 적 체력 누진 합연산 스케일링 + 층당 스테이지 상한 8 (엔드리스 대비 난이도 곡선)
-status: review
+status: done
 owner: dust9826
 area: script
 depends_on: []

@@ -1,7 +1,7 @@
 ---
 id: MR-AV
 title: 무한 층 진행 (완주 후 계속하기 + 테마 3종 사이클 리필 + 엔드리스 층별 메타 점수)
-status: review
+status: done
 owner: dust9826
 area: mixed
 depends_on: [MR-AT, MR-AU]
