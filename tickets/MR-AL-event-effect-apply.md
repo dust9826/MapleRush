@@ -1,14 +1,14 @@
 ---
 id: MR-AL
 title: 이벤트 효과 실제 적용 (로그 전용 게이트웨이 → 적용 어댑터)
-status: backlog
-owner: unassigned
+status: in-progress
+owner: dust9826
 area: script
 touches: [RootDesk/MyDesk/Event/EventEffectGateway.mlua, RootDesk/MyDesk/Event/EventCatalog.mlua, RootDesk/MyDesk/Event/Data/EventEffects.csv, RootDesk/MyDesk/Stage/GameStateManager.mlua]
 depends_on: []
-branch: ""
+branch: "feat/MR-AL-event-effects"
 created: 2026-08-02
-updated: 2026-08-02
+updated: 2026-08-23
 ---
 
 # 이벤트 효과 실제 적용 (로그 전용 게이트웨이 → 적용 어댑터)

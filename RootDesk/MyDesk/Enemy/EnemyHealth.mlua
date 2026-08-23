@@ -43,6 +43,15 @@ script EnemyHealth extends Component
 			if combined < 1 then combined = 1 end
 			self.MaxHP = combined
 			_EliteModifier:ApplyTo(self.Entity)
+		elseif _GameStateManager.RunActive then
+			-- 비엘리트 전투(일반/보스): 이벤트 '다음 전투 적 체력 증가'만 단독 적용 (MR-AL).
+			-- 엘리트 경로는 CombinedHpMult가 이벤트 배율을 합연산에 이미 포함하므로 여기서 중복 적용하지 않는다.
+			local evMult = _EventEffectApplier:EnemyHpMult()
+			if evMult > 1.0 then
+				local boosted = math.floor(self.MaxHP * evMult)
+				if boosted < 1 then boosted = 1 end
+				self.MaxHP = boosted
+			end
 		end
 		-- HP를 최대치로 초기화 (최종 최대 체력 계산 직후 — spec §3.1).
 		self.HP = self.MaxHP

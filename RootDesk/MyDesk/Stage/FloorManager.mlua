@@ -196,6 +196,8 @@ script FloorManager extends Logic
 			self.PhaseName = "shop"
 			-- 엘리트 '다음 상점 무료화' 예약을 가격 노출 전에 반영 (elite spec §4.2).
 			_ShopManager:ApplyFreeReservation()
+			-- 이벤트발 무료 예약 소진 통지 (MR-AL) — replace 스택 판정용 플래그 해제.
+			_EventEffectApplier:OnShopEntered()
 			_StageManager:StartStage("shop", "")
 			if pc ~= nil then
 				self:ClientShowShop(pc.UserId)

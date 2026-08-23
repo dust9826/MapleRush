@@ -727,6 +727,8 @@ script StageManager extends Logic
 	method void StageClear()
 		-- 스테이지 클리어: 메소 일괄 지급 + 보상 롤 + 보상 UI 표시.
 		self.StageActive = false
+		-- 이벤트 next_battle 효과 만료·복원 (MR-AL) — 이 전투가 '다음 전투'였다면 여기서 원상복구.
+		_EventEffectApplier:OnBattleEnded()
 		local mesoGain = 0
 		if self.StageType == "boss" then
 			_GameStateManager.BossClears += 1

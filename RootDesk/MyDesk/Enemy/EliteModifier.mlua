@@ -47,9 +47,8 @@ script EliteModifier extends Logic
 
 	@ExecSpace("ServerOnly")
 	method number EventHpMult()
-		-- 이벤트 '다음 전투 적 체력 증가' 배율 훅. 게이트웨이가 아직 로그 전용(MR-AL)이라 항상 1.0 —
-		-- 실제 적용 시 여기서 예약값을 읽도록 배선한다. EnemyHealth가 합연산 계산에 사용.
-		return 1.0
+		-- 이벤트 '다음 전투 적 체력 증가' 배율 (MR-AL 배선 완료). EnemyHealth가 합연산 계산에 사용.
+		return _EventEffectApplier:EnemyHpMult()
 	end
 
 	@ExecSpace("ServerOnly")
