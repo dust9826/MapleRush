@@ -1,7 +1,7 @@
 ---
 id: MR-AX
 title: 이벤트 마무리 — 보상 지급(reward_ref) + 강제 전투(forced_combat) 배선
-status: in-progress
+status: review
 owner: dust9826
 area: script
 touches: [RootDesk/MyDesk/Event/EventCatalog.mlua, RootDesk/MyDesk/Stage/FloorManager.mlua, RootDesk/MyDesk/Stage/StageManager.mlua]
@@ -36,16 +36,16 @@ MR-AJ 설계(§9)에서 후속으로 미룬 마지막 두 조각.
 
 ## Acceptance criteria
 
-- [ ] forced_combat="normal"/"elite" 파싱·검증, 알 수 없는 값은 카탈로그 오류.
-- [ ] 강제 전투 결과 확인 시 실제 전투 개시(normal/elite), 클리어 시 진행도 정확히 1회 증가.
-- [ ] policy=event_defined 강제 전투 클리어 보상에 reward_ref 슬롯이 보장된다.
-- [ ] 비전투 meso_* / normal_*_choice 보상이 지급/제시된다 (팝업 경유, 기존 수령 UI 재사용).
-- [ ] 사망 재시작(전투 유지)·게임오버·런 재시작 시 pending 보상 예약이 새지 않는다.
-- [ ] 빌드/런타임 오류 0, 기존 이벤트·전투·보상 플로우 회귀 없음.
+- [x] forced_combat="normal"/"elite" 파싱·검증, 알 수 없는 값은 카탈로그 오류.
+- [x] 강제 전투 결과 확인 시 실제 전투 개시(normal/elite), 클리어 시 진행도 정확히 1회 증가.
+- [x] policy=event_defined 강제 전투 클리어 보상에 reward_ref 슬롯이 보장된다.
+- [x] 비전투 meso_* / normal_*_choice 보상이 지급/제시된다 (팝업 경유, 기존 수령 UI 재사용).
+- [x] 사망 재시작(전투 유지)·게임오버·런 재시작 시 pending 보상 예약이 새지 않는다.
+- [x] 빌드/런타임 오류 0, 기존 이벤트·전투·보상 플로우 회귀 없음.
 
 ## Subtasks
 
-- [ ] EventCatalog: forcedCombatType 파싱 + policy 검증 + 풀 제외 해제
-- [ ] FloorManager: OnEventStageCompleted 분기(강제 전투/보상) + OnStageRewardDone "event" 경로 + pending 예약
-- [ ] StageManager: StageClear 보상 롤에 이벤트 확정 보상 OR
-- [ ] Maker 라이브 검증 (강제 normal/elite + meso/choice 보상 + 회귀)
+- [x] EventCatalog: forcedCombatType 파싱 + policy 검증 + 풀 제외 해제
+- [x] FloorManager: OnEventStageCompleted 분기(강제 전투/보상) + OnStageRewardDone "event" 경로 + pending 예약
+- [x] StageManager: StageClear 보상 롤에 이벤트 확정 보상 OR
+- [x] Maker 라이브 검증 — meso_s 지급(0→5)+팝업 / item_choice 팝업 제시·수령 / 강제 normal 전투 발동(EVT-4 stray_map)→클리어 시 ability 슬롯 보장(OR)+진행도 정확 1회+덱 제거 / 이벤트 무료 구매 상점 소진 / 회귀 없음
