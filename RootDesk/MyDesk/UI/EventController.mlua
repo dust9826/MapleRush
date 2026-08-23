@@ -86,6 +86,17 @@ script EventController extends Component
 			self.illustration.Entity.Enable = false
 		else
 			self.illustration.ImageRUID = DataRef(primaryRuid)
+			-- visual_version >= 2 = 제작 세로형 일러(2000x2613): 좌측 패널(640x950)에 contain(비율 유지, 크롭 없음).
+			-- 그 외(v1 = MSW 리소스 스프라이트/클립)는 기존 420x420 상단 배치 유지.
+			local tf = self.illustration.Entity.UITransformComponent
+			local ver = tonumber(snapshot.visualVersion) or 1
+			if ver >= 2 then
+				tf.RectSize = Vector2(640, 640 * 2613.0 / 2000.0)
+				tf.anchoredPosition = Vector2(0, 0)
+			else
+				tf.RectSize = Vector2(420, 420)
+				tf.anchoredPosition = Vector2(0, -180)
+			end
 			self.illustration.Entity.Enable = true
 		end
 

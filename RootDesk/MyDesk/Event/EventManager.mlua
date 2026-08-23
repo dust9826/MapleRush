@@ -96,6 +96,8 @@ script EventManager extends Logic
 			title = eventRec.title,
 			description = eventRec.description,
 			primaryRuid = visual.primaryRuid,
+			-- visual_version >= 2 = 제작 세로형 일러(2000x2613) 규약 — EventController가 표시 크기 분기 (MR-AX).
+			visualVersion = visual.visualVersion,
 			choices = choices,
 		}
 	end
