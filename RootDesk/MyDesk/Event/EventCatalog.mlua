@@ -180,22 +180,32 @@ script EventCatalog extends Logic
 				errors = self:CatalogError(errors, "duplicate outcome key=" .. outcomeKey)
 			else
 				local probability = tonumber(outcomeTable:GetCell(i, "probability")) or 0
-				local forcedCombat = self:BoolCell(outcomeTable:GetCell(i, "forced_combat"))
+				-- forced_combat 셀은 불리언이 아니라 전투 유형 문자열("" / "normal" / "elite") — MR-AX.
+				-- (구 BoolCell 파싱은 항상 false가 되어 강제 전투 이벤트가 감지되지 않던 잠복 버그.)
+				local forcedType = string.lower(tostring(outcomeTable:GetCell(i, "forced_combat") or ""))
+				if forcedType ~= "" and forcedType ~= "normal" and forcedType ~= "elite" then
+					errors = self:CatalogError(errors, "unknown forced_combat='" .. forcedType .. "' outcome=" .. outcomeKey)
+					forcedType = ""
+				end
+				local rewardPolicy = tostring(outcomeTable:GetCell(i, "forced_combat_reward_policy") or "")
+				if rewardPolicy ~= "" and rewardPolicy ~= "event_defined" and rewardPolicy ~= "stage_standard" then
+					errors = self:CatalogError(errors, "unknown forced_combat_reward_policy='" .. rewardPolicy .. "' outcome=" .. outcomeKey)
+				end
 				local rewardRef = tostring(outcomeTable:GetCell(i, "reward_ref") or "")
 				local rec = {
 					eventId = eventId,
 					choiceId = choiceId,
 					outcomeId = outcomeId,
 					probability = probability,
-					forcedCombat = forcedCombat,
-					forcedCombatRewardPolicy =
-						tostring(outcomeTable:GetCell(i, "forced_combat_reward_policy") or ""),
+					forcedCombat = forcedType ~= "",
+					forcedCombatType = forcedType,
+					forcedCombatRewardPolicy = rewardPolicy,
 					rewardRef = rewardRef,
 					resultSummary = tostring(outcomeTable:GetCell(i, "result_summary_ko") or ""),
 				}
 				self.outcomesByKey[outcomeKey] = rec
 				self:Append(self.outcomesByChoice, choiceKey, rec)
-				if forcedCombat then
+				if rec.forcedCombat then
 					self.templatesById[eventId].hasForcedCombat = true
 				end
 				if probability <= 0 then
@@ -312,7 +322,8 @@ script EventCatalog extends Logic
 		for _, eventId in ipairs(self.templateOrder) do
 			local rec = self.templatesById[eventId]
 			local scopeMatches = rec.eventScope == "common" or rec.themeId == theme
-			if rec.enabled and scopeMatches and rec.hasForcedCombat == false then
+			-- 강제 전투 이벤트도 후보 포함 (MR-AX에서 전투 발동이 구현됨 — v1의 풀 제외 규칙 폐기).
+			if rec.enabled and scopeMatches then
 				table.insert(result, eventId)
 			end
 		end

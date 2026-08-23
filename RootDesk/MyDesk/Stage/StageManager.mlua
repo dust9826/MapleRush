@@ -743,6 +743,19 @@ script StageManager extends Logic
 		end
 		_GameStateManager:AddMeso(mesoGain)
 		local rewards = _RewardManager:RollRewards(self.StageType)
+		-- 이벤트 강제 전투(policy=event_defined)의 확정 보상: 예약된 reward_ref 슬롯을 롤 결과에 보장(OR) — MR-AX.
+		local evRef = _FloorManager:ConsumePendingEventRewardRef()
+		if evRef ~= "" then
+			local evReward = _EventCatalog:RewardFor(evRef)
+			if evReward ~= nil and evReward.rewardType == "reward_choice" then
+				if evReward.sourcePool == "normal_stat_pool" then rewards.stat = true end
+				if evReward.sourcePool == "normal_item_pool" then rewards.item = true end
+				if evReward.sourcePool == "normal_ability_pool" then rewards.ability = true end
+				log("[StageManager] event-guaranteed reward slot: " .. evRef)
+			else
+				log_warning("[StageManager] unsupported event-guaranteed reward ref=" .. evRef .. " — 무시")
+			end
+		end
 		-- 엘리트 전용 보상: 메소·일반 추첨 "이후" 판정/적용 (spec §4.1 순서). 표시 문자열을 보상 UI로 전달.
 		local eliteInfo = ""
 		if self.StageType == "elite" then
