@@ -44,5 +44,6 @@ updated: 2026-08-22
 - ★근본 원인 확정: **그룹 월드는 그룹 소유(ownerType=1) 리소스만 런타임 로드 가능**. MCP 계정 스토리지 업로드(ownerType=0)는 썸네일/메타는 정상이지만 월드 런타임에서 텍스처 로드 실패(흰 화면, 로그 무). 06-29 'unavailable 함정'의 정체. → `asset_create_group_resource_storage_item(groupCode=euc1F)` 2단계 플로우로 해결(정상 렌더 실측).
 - 구 컷씬 RUID 중 1·2번("1"/"2", 7월 Maker 업로드)은 이번 드랍 cut1/cut2와 동일 파일(크기 +79B mod 헤더 일치), 3~7번은 구버전 → 전체를 cut_v3_*로 통일 교체.
 - 로비 배경의 실체는 LobbyGroup 풀스크린 유튜브 영상(LobbyController가 로비 표시 때마다 Play()). 이전의 '랜덤 일러 로비 배경'도 사실 영상 뒤에 가려져 있었음. 배너는 ShowLoading(false) 경로로 영상 뒤 폴백.
+- **인트로는 WebView HTML 컷씬(gh-pages)이 메인으로 확정**(유저 결정). gh-pages `cutscene/assets/1~7.jpg`에 리메이크 7장 반영 + TEMP 6/7 교대 매핑 제거(ea2c75c), 게임 URL 캐시버스트 v=5. 장면 매칭 라이브 검증 PASS(균열 발견=cut3, 낙하=cut6). 네이티브 컷씬은 웹 미로드 시 폴백으로 잔존(신규 아트 적용 상태).
 - 테마별 로딩화면(엘나스 진입 시 엘나스 일러) 배선은 후속 — 현재 로딩 시점엔 테마 미확정 케이스가 있어 이번엔 랜덤 풀 편입까지만.
 - 계정 스토리지에 남은 사장 리소스 14건(cut_v2_1~7, illust_* 무접미, banner_title_v2)은 미사용 — 혼동 방지를 위해 추후 삭제 후보.
