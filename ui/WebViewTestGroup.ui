@@ -256,7 +256,7 @@
             {
               "@type": "MOD.Core.WebViewComponent",
               "Enable": true,
-              "Url": "https://dust9826.github.io/MapleRush/cutscene/index.html?v=4&embed=1",
+              "Url": "https://dust9826.github.io/MapleRush/cutscene/index.html?v=5&embed=1",
               "ScrollingEnabled": false,
               "ClickingEnabled": true,
               "HoveringEnabled": false
