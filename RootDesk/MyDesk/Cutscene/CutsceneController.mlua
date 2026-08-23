@@ -50,14 +50,16 @@ script CutsceneController extends Component
 	method void OnBeginPlay()
 		-- 장면 데이터(이미지 RUID + 원본 해상도 w/h + 대사 + 스토리 BGM 키). BGM: 1~4=early / 5~7=late(=타이틀 유지).
 		-- w/h: 16:9 프레임에 비율 유지로 폭을 채우고 넘치는 위아래는 Mask가 크롭. 전 장면 1920x1080(16:9).
+		-- 2026-08-22 리메이크 일러로 교체 (MR-AW, 원본 4000x2250=16:9라 w/h 비율값은 유지).
+		-- ★그룹(euc1F) 리소스만 월드 런타임 로드 가능 — 개인 계정 스토리지 업로드 RUID는 흰 화면(로드 실패)이 된다.
 		self.scenes = {
-			{ ruid = "ba75a198e091494ca6e59e1c881cfaeb", w = 1920, h = 1080, bgm = "bgm_story_early", text = "누구도 곁에 두지 않던 만지에게,\n어느 날 한 소녀가 까닭 없이 매일 다가와 말을 건다." },
-			{ ruid = "e93907fe1b3f47408b34762857f39ddd", w = 1920, h = 1080, bgm = "", text = "만지는 몇 번이고 그녀를 밀어낸다." },
-			{ ruid = "bdbd146911ef4525a498f69db02accf0", w = 1920, h = 1080, bgm = "", text = "그러던 어느 날, 하늘이 갈라진다.\n오르비스에서 첫번째 어둠의 균열이 발생한다.\n소녀는 그 균열을 연구하기 시작한다." },
-			{ ruid = "7b80db4e4f954ec0becde63190147f95", w = 1920, h = 1080, bgm = "", text = "균열에 호기심이 인 만지는 오르비스로 가게되었다.\n그리고 그녀와 만나게 되고, 처음으로 마음을 열게된다.\n둘 사이에 대화가 트이기 시작한 것이다." },
-			{ ruid = "3e2de5ba7dba4a4787014788faf789a7", w = 1920, h = 1080, bgm = "bgm_story_late", text = "가까워질 무렵, 균열에 다가간 소녀가 안으로 빨려 들어간다." },
-			{ ruid = "846e0351d5274dc7a872e6618529eac6", w = 1920, h = 1080, bgm = "", text = "만지는 그녀를 구하려 칼을 뽑아 균열로 뛰어든다. 그리고 죽는다." },
-			{ ruid = "d5afe4b5f99d454da07c866d6261d05e", w = 1920, h = 1080, bgm = "", text = "그 순간, 칼이 그를 선착장으로 되돌린다. 회귀가 시작된다." },
+			{ ruid = "4ce8c853cb444dd4aa89947c2cc10261", w = 1920, h = 1080, bgm = "bgm_story_early", text = "누구도 곁에 두지 않던 만지에게,\n어느 날 한 소녀가 까닭 없이 매일 다가와 말을 건다." },
+			{ ruid = "1e32458210af44d5b1baadd0009e1366", w = 1920, h = 1080, bgm = "", text = "만지는 몇 번이고 그녀를 밀어낸다." },
+			{ ruid = "1f18b585e18847a4ad851e990a4b2183", w = 1920, h = 1080, bgm = "", text = "그러던 어느 날, 하늘이 갈라진다.\n오르비스에서 첫번째 어둠의 균열이 발생한다.\n소녀는 그 균열을 연구하기 시작한다." },
+			{ ruid = "4215b416ee4948aba15f028a0e26ac60", w = 1920, h = 1080, bgm = "", text = "균열에 호기심이 인 만지는 오르비스로 가게되었다.\n그리고 그녀와 만나게 되고, 처음으로 마음을 열게된다.\n둘 사이에 대화가 트이기 시작한 것이다." },
+			{ ruid = "a5ff1ae9dbbb40d69c5c9d7a5568ce2b", w = 1920, h = 1080, bgm = "bgm_story_late", text = "가까워질 무렵, 균열에 다가간 소녀가 안으로 빨려 들어간다." },
+			{ ruid = "29c8c91b17fe4de4b89027a867c6c3c8", w = 1920, h = 1080, bgm = "", text = "만지는 그녀를 구하려 칼을 뽑아 균열로 뛰어든다. 그리고 죽는다." },
+			{ ruid = "99835779769940fd9bf2ced856863bc8", w = 1920, h = 1080, bgm = "", text = "그 순간, 칼이 그를 선착장으로 되돌린다. 회귀가 시작된다." },
 		}
 		-- 로비 숨김(컷씬이 먼저) + 전투 입력 억제(비전투 컨텍스트).
 		if isvalid(self.lobbyRoot) then self.lobbyRoot.Enable = false end
@@ -200,7 +202,8 @@ script CutsceneController extends Component
 			self.escHandler = nil
 		end
 		if isvalid(self.lobbyRoot) then self.lobbyRoot.Enable = true end
-		-- 로비 배경으로 스토리 일러스트 깔기(TIP 없이). 선택/전투로 넘어가며 자연히 교체·숨김.
+		-- 로비 뒤 배경으로 타이틀 배너 키아트 깔기(TIP 없이, MR-AW). 평소엔 LobbyGroup의 유튜브 영상이
+		-- 위를 덮어 배너는 영상 미로드/버퍼링 시 폴백으로만 보인다. 선택/전투로 넘어가며 자연히 교체·숨김.
 		_SelectBackdrop:ShowLoading(false)
 		_SoundManager:PlayBGMKey("bgm_title")
 		_InputRouter:SetContext("Lobby")
