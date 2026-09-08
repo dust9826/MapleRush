@@ -36,8 +36,3 @@ Environment/            MSW 네이티브 타입 정의
 ## 개발 방식
 
 설계 문서를 `docs/`에 먼저 쓰고, 작업은 `tickets/`의 티켓 하나가 파일 하나에 대응하도록 나눠 병렬로 진행했습니다. 2개월 10일 동안 PR 118개가 머지되었습니다.
-
-## 링크
-
-- 프로젝트 상세 (Notion): [MapleRush](https://military-guanaco-a36.notion.site/3cfa22a554398152907ad2967c7ab2c4)
-- 포트폴리오: [Notion](https://military-guanaco-a36.notion.site/352a22a5543980f5be50d4660a744e8e) · [PDF](https://drive.google.com/file/d/11B7ugR6RwQhI4dSEP5VHTsIx2B1_gTAP/view)
