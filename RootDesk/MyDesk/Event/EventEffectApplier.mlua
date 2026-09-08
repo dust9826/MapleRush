@@ -1,0 +1,177 @@
+@Logic
+script EventEffectApplier extends Logic
+
+	-- 이벤트 효과 실제 적용 어댑터 (MR-AL). EventEffectGateway(포트) 뒤에 붙어 EffectIntent를
+	-- 실제 게임 상태(GameStateManager/ShopManager/적 체력)에 매핑한다. 전부 서버 권위.
+	--
+	-- period 규칙:
+	--   immediate   = 적용 즉시 완결 (복원 없음)
+	--   next_shop   = 상점 진입(ApplyFreeReservation 소진) 시 만료 — OnShopEntered
+	--   next_battle = 결과 확정 시 즉시 반영(HUD 피드백 겸 @Sync 선행 확보) → 다음 전투 종료(StageClear)에 복원
+	--   run         = GameStateManager Run* 배율에 곱연산 — StartRun 리셋이 곧 만료
+	-- stack 규칙: add=누적 / multiply=곱연산 / replace=미소진 예약이 있으면 유지(중복 예약 안 함)
+	-- 멱등: EventManager가 resolve 1회를 보장하지만, 인스턴스 id 셋으로 재전송을 한 번 더 방어한다.
+
+	-- 이번 런에서 적용한 인스턴스 id 셋 (재전송 멱등 가드).
+	@HideFromInspector property any appliedInstances = nil
+
+	-- 이벤트발 '다음 상점 무료 구매' 예약이 미소진 상태인지 (stack=replace 판정용).
+	@HideFromInspector property boolean pendingShopFree = false
+
+	-- next_battle 효과가 실제 반영한 델타 (만료 시 정확 복원용 — 클램프로 잘린 분 제외).
+	@HideFromInspector property integer appliedLifeDelta = 0
+
+	@HideFromInspector property integer appliedDashDelta = 0
+
+	-- '다음 전투 적 체력 증가' 추가 비율 합연산 누적 (value 1.5 → +0.5).
+	@HideFromInspector property number battleEnemyHpAdd = 0.0
+
+	@ExecSpace("ServerOnly")
+	method void OnBeginPlay()
+		-- 상태 초기화.
+		self:ResetRun()
+	end
+
+	method void EnsureState()
+		-- 셋 지연 초기화 (OnBeginPlay 순서 무관 안전망).
+		if self.appliedInstances == nil then
+			self.appliedInstances = {}
+		end
+	end
+
+	@ExecSpace("ServerOnly")
+	method void ResetRun()
+		-- 런 시작/재시작 시 전량 초기화 — MaxLives/RunDashMaxBonus 등은 StartRun이 재구축하므로 복원 불요.
+		self.appliedInstances = {}
+		self.pendingShopFree = false
+		self.appliedLifeDelta = 0
+		self.appliedDashDelta = 0
+		self.battleEnemyHpAdd = 0.0
+	end
+
+	@ExecSpace("ServerOnly")
+	method void Apply(any instance, table intents)
+		-- Gateway가 위임하는 진입점: 인스턴스 1건의 EffectIntent 배치를 적용.
+		self:EnsureState()
+		local iid = tostring(instance.instanceId)
+		if self.appliedInstances[iid] == true then
+			log_warning("[EventEffectApplier] duplicate batch ignored instance=" .. iid)
+			return
+		end
+		self.appliedInstances[iid] = true
+		if _GameStateManager.RunActive == false then
+			log_warning("[EventEffectApplier] run not active — batch skipped instance=" .. iid)
+			return
+		end
+		local count = 0
+		for _, intent in ipairs(intents) do
+			count += 1
+			self:ApplyIntent(intent)
+		end
+		log("[EventEffectApplier] batch applied instance=" .. iid .. " count=" .. tostring(count))
+	end
+
+	@ExecSpace("ServerOnly")
+	method void ApplyIntent(any intent)
+		-- EffectIntent 1건을 effectType별 실제 시스템에 매핑. 미지원 타입은 명시적 경고(조용한 무시 금지).
+		local t = tostring(intent.effectType)
+		local v = intent.numericValue
+		if v == nil then
+			log_error("[EventEffectApplier] malformed intent (value not numeric) effect="
+				.. tostring(intent.effectId) .. " type=" .. t .. " value=" .. tostring(intent.value))
+			return
+		end
+		local gs = _GameStateManager
+		if t == "lose_meso_ratio" then
+			-- 즉시: 현재 메소 v 비율 감소 (multiply).
+			local before = gs.Meso
+			gs.Meso = _GameConstants:ClampMeso(math.floor(gs.Meso * (1.0 - v)))
+			log("[EventEffectApplier] meso " .. tostring(before) .. " -> " .. tostring(gs.Meso)
+				.. " (lose ratio " .. tostring(v) .. ")")
+		elseif t == "next_shop_free_purchase" then
+			-- 다음 상점 무료 구매 예약 (stack=replace: 미소진 예약이 있으면 추가하지 않음).
+			if self.pendingShopFree then
+				log("[EventEffectApplier] next-shop-free already pending (replace) — kept")
+			else
+				_ShopManager:ReserveNextShopFree()
+				self.pendingShopFree = true
+				log("[EventEffectApplier] next-shop-free reserved via event")
+			end
+		elseif t == "next_battle_max_life_down" then
+			-- 다음 전투 최대 목숨 증감 (add 누적). 최대 목숨 1 미만 금지 — 실제 적용분만 복원 대상으로 기록.
+			local want = math.floor(v)
+			local newMax = gs.MaxLives + want
+			if newMax < 1 then newMax = 1 end
+			local actual = newMax - gs.MaxLives
+			gs.MaxLives = newMax
+			if gs.CurrentLives > gs.MaxLives then gs.CurrentLives = gs.MaxLives end
+			self.appliedLifeDelta += actual
+			log("[EventEffectApplier] next-battle max lives " .. tostring(actual)
+				.. " -> " .. tostring(gs.MaxLives) .. " (pending revert " .. tostring(self.appliedLifeDelta) .. ")")
+		elseif t == "next_battle_max_dash_down" then
+			-- 다음 전투 최대 대시 증감 (add 누적). 실효 최대 대시(기본+메타+런보너스) 1 미만 금지.
+			local want = math.floor(v)
+			local minBonus = 1 - (_PlayerConfig.BaseMaxDash + _MetaProgression:GetBonusMaxDash())
+			local newBonus = gs.RunDashMaxBonus + want
+			if newBonus < minBonus then newBonus = minBonus end
+			local actual = newBonus - gs.RunDashMaxBonus
+			gs.RunDashMaxBonus = newBonus
+			self.appliedDashDelta += actual
+			log("[EventEffectApplier] next-battle max dash " .. tostring(actual)
+				.. " -> bonus " .. tostring(gs.RunDashMaxBonus) .. " (pending revert " .. tostring(self.appliedDashDelta) .. ")")
+		elseif t == "next_battle_enemy_hp_up" then
+			-- 다음 전투 적 체력 배율: 추가 비율 합연산 (value 1.5 → +0.5). EnemyHealth 스폰 시 EnemyHpMult로 소비.
+			self.battleEnemyHpAdd += (v - 1.0)
+			log("[EventEffectApplier] next-battle enemy hp add +" .. tostring(v - 1.0)
+				.. " (mult now x" .. tostring(self:EnemyHpMult()) .. ")")
+		elseif t == "run_attack_speed_down" then
+			-- 이번 런 공격속도 배율 (multiply 곱연산). StartRun 리셋 = 만료.
+			gs.RunAttackSpeedMult *= v
+			log("[EventEffectApplier] run attack speed x" .. tostring(v)
+				.. " -> " .. tostring(gs.RunAttackSpeedMult))
+		elseif t == "run_dash_recovery_down" then
+			-- 이번 런 대시 회복 속도 배율 (multiply 곱연산). StartRun 리셋 = 만료.
+			gs.RunDashChargeMult *= v
+			log("[EventEffectApplier] run dash recovery x" .. tostring(v)
+				.. " -> " .. tostring(gs.RunDashChargeMult))
+		else
+			log_warning("[EventEffectApplier] UNSUPPORTED effect type '" .. t
+				.. "' effect=" .. tostring(intent.effectId) .. " — 적용 생략 (매핑 추가 필요)")
+		end
+	end
+
+	@ExecSpace("ServerOnly")
+	method number EnemyHpMult()
+		-- '다음 전투 적 체력 증가' 현재 배율 (1.0=무효과). EnemyHealth/EliteModifier가 스폰 시 읽음.
+		return 1.0 + self.battleEnemyHpAdd
+	end
+
+	@ExecSpace("ServerOnly")
+	method void OnBattleEnded()
+		-- 전투 종료(StageClear) 시 next_battle 효과 만료·복원. 게임오버/포기는 StartRun 리셋이 정리.
+		if self.appliedLifeDelta ~= 0 then
+			_GameStateManager.MaxLives -= self.appliedLifeDelta
+			log("[EventEffectApplier] battle ended — max lives restored -> " .. tostring(_GameStateManager.MaxLives))
+			self.appliedLifeDelta = 0
+		end
+		if self.appliedDashDelta ~= 0 then
+			_GameStateManager.RunDashMaxBonus -= self.appliedDashDelta
+			log("[EventEffectApplier] battle ended — max dash bonus restored -> " .. tostring(_GameStateManager.RunDashMaxBonus))
+			self.appliedDashDelta = 0
+		end
+		if self.battleEnemyHpAdd ~= 0.0 then
+			log("[EventEffectApplier] battle ended — enemy hp mult expired")
+			self.battleEnemyHpAdd = 0.0
+		end
+	end
+
+	@ExecSpace("ServerOnly")
+	method void OnShopEntered()
+		-- 상점 진입(ApplyFreeReservation 소진 시점): 이벤트발 무료 예약 미소진 플래그 해제 → 이후 replace가 새로 예약 가능.
+		if self.pendingShopFree then
+			self.pendingShopFree = false
+			log("[EventEffectApplier] next-shop-free consumed at shop entry")
+		end
+	end
+
+end

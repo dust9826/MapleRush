@@ -23,6 +23,9 @@ script FloorManager extends Logic
 	property boolean nodeRoundLocked = false
 	property any eventCompletedHandler = nil
 
+	-- 서버: 강제 전투(policy=event_defined)가 예약한 확정 보상 reward_ref. 전투 클리어(StageClear)가 소진.
+	property string pendingEventRewardRef = ""
+
 	-- 서버: 현재 테마의 스테이지 덱(셔플된 미방문 스테이지 이름 배열). 노드마다 상단 최대 3장을 후보로 제시,
 	-- 선택(방문)된 스테이지는 덱에서 제거. 덱이 완전히 비면(0장) 원상복구(전체)하고 다시 셔플. 테마(층) 단위.
 	-- ★ UI는 항상 3개 문 → 덱에 2·1장만 남아도 후보 배열은 3개로 패딩(남은 카드 중복 노출). 1장이면 세 문 모두 그 스테이지.
@@ -80,6 +83,7 @@ script FloorManager extends Logic
 		self.CurrentTheme = ""
 		self.currentNodeRoundId = ""
 		self.nodeRoundLocked = false
+		self.pendingEventRewardRef = ""
 		self.PhaseName = "theme"
 		self:ShowThemeSelect()
 	end
@@ -196,6 +200,8 @@ script FloorManager extends Logic
 			self.PhaseName = "shop"
 			-- 엘리트 '다음 상점 무료화' 예약을 가격 노출 전에 반영 (elite spec §4.2).
 			_ShopManager:ApplyFreeReservation()
+			-- 이벤트발 무료 예약 소진 통지 (MR-AL) — replace 스택 판정용 플래그 해제.
+			_EventEffectApplier:OnShopEntered()
 			_StageManager:StartStage("shop", "")
 			if pc ~= nil then
 				self:ClientShowShop(pc.UserId)
@@ -353,6 +359,36 @@ script FloorManager extends Logic
 		local pc = self:FirstPlayerComponent()
 		if pc == nil or event.userId ~= pc.UserId then return end
 
+		-- 확정된 결과 레코드 조회 (인스턴스는 completed 상태로 EventManager에 남아 있음 — MR-AX).
+		local outcome = nil
+		local instance = _EventManager:GetActiveFor(event.userId)
+		if instance ~= nil and instance.instanceId == event.instanceId then
+			outcome = _EventCatalog:OutcomeFor(instance.eventId, instance.selectedChoiceId, instance.resolvedOutcomeId)
+		end
+
+		-- 강제 전투 결과: 진행도를 지급하지 않고 전투 개시. 클리어 → OnStageRewardDone(normal/elite)이
+		-- 진행도+덱+NextNode를 표준 경로로 처리한다. 라운드 잠금은 유지(전투 중 재선택 금지).
+		if outcome ~= nil and outcome.forcedCombatType ~= nil and outcome.forcedCombatType ~= "" then
+			if outcome.forcedCombatRewardPolicy == "event_defined" then
+				self.pendingEventRewardRef = outcome.rewardRef
+			else
+				self.pendingEventRewardRef = ""
+			end
+			local stageName = "Stage1"
+			if self.nodeSpawnChoices ~= nil and #self.nodeSpawnChoices >= 1 then
+				stageName = self.nodeSpawnChoices[1]
+			end
+			self.currentStageName = stageName
+			log("[FloorManager] event FORCED COMBAT (" .. outcome.forcedCombatType .. ") stage=" .. stageName
+				.. " rewardRef=" .. tostring(self.pendingEventRewardRef) .. " instance=" .. event.instanceId)
+			if outcome.forcedCombatType == "elite" then
+				_StageManager:StartEliteStageAt(stageName)
+			else
+				_StageManager:StartStageAt(stageName)
+			end
+			return
+		end
+
 		self.NormalsClearedThisFloor += 1
 		self.nodeRoundLocked = false
 		_RecordStorage:StampStage(
@@ -367,7 +403,58 @@ script FloorManager extends Logic
 		log("[FloorManager] event done progress="
 			.. tostring(self.NormalsClearedThisFloor)
 			.. " instance=" .. event.instanceId)
+		-- 비전투 보상(reward_ref) 지급/제시 — 팝업을 띄웠으면 확인 후 OnStageRewardDone("event")가 NextNode.
+		if self:GrantEventReward(outcome) then return end
 		self:NextNode()
+	end
+
+	@ExecSpace("ServerOnly")
+	method boolean GrantEventReward(any outcome)
+		-- 비전투 이벤트 결과의 reward_ref 지급 (MR-AX). 보상 팝업을 띄웠으면 true(진행 보류).
+		-- meso_* = 즉시 지급 + 팝업 표시 / normal_*_choice = 표준 보상 팝업에 해당 슬롯 1개 제시.
+		if outcome == nil or outcome.rewardRef == nil or outcome.rewardRef == "" then return false end
+		local reward = _EventCatalog:RewardFor(outcome.rewardRef)
+		if reward == nil then
+			log_warning("[FloorManager] event reward_ref not found: " .. tostring(outcome.rewardRef))
+			return false
+		end
+		local pc = self:FirstPlayerComponent()
+		if pc == nil then return false end
+		if reward.rewardType == "meso" then
+			-- 기준 메소 = 지금 일반 전투를 클리어하면 받을 금액 (StageClear 공식과 동일 누진식).
+			local base = (_GameStateManager.NormalClears + 1) * _GameConstants.MesoPerNormalClear
+			local amount = math.floor(base * reward.amountMultiplier)
+			if amount < 1 then amount = 1 end
+			_GameStateManager:AddMeso(amount)
+			_StageManager.StageType = "event"
+			_StageManager:ClientShowReward(amount, false, false, false, "", pc.UserId)
+			log("[FloorManager] event reward meso +" .. tostring(amount) .. " (" .. outcome.rewardRef .. ")")
+			return true
+		elseif reward.rewardType == "reward_choice" then
+			local statR = reward.sourcePool == "normal_stat_pool"
+			local itemR = reward.sourcePool == "normal_item_pool"
+			local abilityR = reward.sourcePool == "normal_ability_pool"
+			if statR == false and itemR == false and abilityR == false then
+				log_warning("[FloorManager] unknown reward source_pool=" .. tostring(reward.sourcePool)
+					.. " ref=" .. outcome.rewardRef)
+				return false
+			end
+			_StageManager.StageType = "event"
+			_StageManager:ClientShowReward(0, statR, itemR, abilityR, "", pc.UserId)
+			log("[FloorManager] event reward choice offered: " .. outcome.rewardRef)
+			return true
+		end
+		log_warning("[FloorManager] unsupported event reward_type=" .. tostring(reward.rewardType)
+			.. " ref=" .. outcome.rewardRef .. " — 지급 생략")
+		return false
+	end
+
+	@ExecSpace("ServerOnly")
+	method string ConsumePendingEventRewardRef()
+		-- 강제 전투 확정 보상 예약을 1회 소진 (StageClear가 호출). 없으면 "".
+		local ref = self.pendingEventRewardRef
+		self.pendingEventRewardRef = ""
+		return ref
 	end
 
 	@ExecSpace("Client")
@@ -417,6 +504,12 @@ script FloorManager extends Logic
 	@ExecSpace("ServerOnly")
 	method void OnStageRewardDone(string stageType)
 		-- 보상 수령 완료 후 진행 (StageManager.RequestProceedNext가 호출).
+		-- 이벤트 보상 팝업 경유("event"): 진행도/덱/스탬프는 이벤트 완료 시점에 이미 처리 → 다음 노드만 (MR-AX).
+		if stageType == "event" then
+			log("[FloorManager] event reward done -> next node")
+			self:NextNode()
+			return
+		end
 		-- 스테이지별 이전기록 스탬프(HUD '이전 기록' 라인): 이번 클리어로 도달한 진행도 + 현재 경과시간(전투 종료 시점 고정).
 		local stampProgress = 0
 		if stageType == "boss" then
