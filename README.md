@@ -2,6 +2,8 @@
 
 넥슨 메이플스토리 월드(MSW) 위에서 mLua로 만든 4인 팀 로그라이크 액션 게임입니다. 해커톤 프로젝트로 출발해 2026.06 ~ 2026.08 동안 개발했습니다.
 
+![MapleRush 키 아트](docs/readme-cover.jpg)
+
 - 기술 MapleStory Worlds, mLua, Git
 
 ## 게임
